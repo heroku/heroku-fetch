@@ -152,8 +152,10 @@ client throws:
 `HEROKU_HOST`. Point `platform` at another environment with
 `HEROKU_PLATFORM_HOST` (for example `api.staging.herokudev.com`), with
 `HEROKU_API_URL` (the variable `heroku-credential-manager`'s login reads), or
-with an explicit `baseUrl`. Credentials are looked up per host, so pass the
-same host to `getAuth()` when you resolve the token:
+with an explicit `baseUrl`. Like the other variables, `HEROKU_API_URL` must be
+an origin such as `https://api.staging.herokudev.com`, with no path.
+Credentials are looked up per host, so pass the same host to `getAuth()` when
+you resolve the token:
 
 ```typescript
 const host = 'api.staging.herokudev.com'
