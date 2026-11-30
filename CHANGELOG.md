@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/heroku/heroku-fetch/compare/heroku-fetch-v0.4.1...heroku-fetch-v0.5.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* defaults change and options are removed:
+    * a `custom` client created without `token` no longer reads HEROKU_API_KEY. Pass `token` explicitly to authenticate one.
+    * a `custom` client created without `twoFactor` no longer uses the default 2FA prompt, so a challenge from its host throws TwoFactorRequiredError. Pass `twoFactor` explicitly to answer challenges.
+    * getApiHost and getApiUrl are removed. Use HEROKU_PLATFORM_HOST or HEROKU_API_URL, or pass `baseUrl`, to target another environment.
+    * a `timeout` outside 1 to 2147483647 ms, including `0`, now throws where it is set; `0` used to mean 30s. Pass `false` for no timeout, or omit it for the default.
+    * the `debug` option is removed. Set DEBUG=heroku:fetch:request (or heroku:fetch:*) to log request headers.
+    * RequestOptions.stream is removed. Call stream() to read a response body incrementally.
+
+### Features
+
+* add HEROKU_PLATFORM_HOST, scope custom-client auth, and fix timeout, Retry-After and debug logging ([136fd18](https://github.com/heroku/heroku-fetch/commit/136fd18f7e8394d871e83e95f7a435c8965e6769))
+
 ## [0.4.1](https://github.com/heroku/heroku-fetch/compare/heroku-fetch-v0.4.0...heroku-fetch-v0.4.1) (2026-11-20)
 
 
