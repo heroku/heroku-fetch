@@ -1,6 +1,6 @@
 # heroku-fetch
 
-A small, `fetch`-based HTTP client for Heroku's APIs, for Node.js and the browser.
+A focused, `fetch`-based HTTP client for Heroku's APIs, for Node.js and the browser.
 
 You give it a path and it gives you back a standard `Response`. In between, it
 takes care of the Heroku-specific details every API caller otherwise writes by
