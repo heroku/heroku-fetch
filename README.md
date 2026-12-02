@@ -104,7 +104,7 @@ What the ordering means for you:
 
 | Import | What you get |
 | --- | --- |
-| `@heroku/heroku-fetch` (Node) | The client, the error classes, and `cliTwoFactorPrompt` / `createCliTwoFactorPrompt` |
+| `@heroku/heroku-fetch` (Node) | The client, the error classes, `resolveServiceBaseUrl`, and `cliTwoFactorPrompt` / `createCliTwoFactorPrompt` |
 | `@heroku/heroku-fetch` (bundler with the `browser` condition) | The client and the error classes only. There are no CLI helpers, nothing is read from `process.env` by default, and no `User-Agent` is set |
 | `@heroku/heroku-fetch/client/environment-defaults.js` | `getDefaultFetch()`: the proxy-aware `fetch` the client uses on Node, for use with other libraries |
 
@@ -115,7 +115,7 @@ build by path. The types are identical in both builds.
 
 | `service` | Default base URL | Override env var | Default `Accept` |
 | --- | --- | --- | --- |
-| `platform` (default) | `https://api.heroku.com` | `HEROKU_PLATFORM_HOST`, then `HEROKU_API_URL` | Heroku v3 |
+| `platform` (default) | `https://api.heroku.com` | `HEROKU_PLATFORM_HOST`, then `HEROKU_API_URL`, then `HEROKU_HOST` | Heroku v3 |
 | `data` | `https://api.data.heroku.com` | `HEROKU_DATA_HOST`, then `HEROKU_POSTGRESQL_HOST` | Heroku v3 |
 | `metrics` | `https://api.metrics.heroku.com` | `HEROKU_METRICS_HOST` | Heroku v3 |
 | `particleboard` | `https://particleboard.heroku.com` | `HEROKU_PARTICLEBOARD_URL` | Heroku v3 |
@@ -148,12 +148,29 @@ client throws:
 - A bare hostname gets `https://` added. The value must not include
   credentials, a path, a query, or a fragment.
 
-**Targeting another environment.** heroku-fetch doesn't read the CLI's
-`HEROKU_HOST`. Point `platform` at another environment with
-`HEROKU_PLATFORM_HOST` (for example `api.staging.herokudev.com`), with
-`HEROKU_API_URL` (the variable `heroku-credential-manager`'s login reads), or
-with an explicit `baseUrl`. Like the other variables, `HEROKU_API_URL` must be
-an origin such as `https://api.staging.herokudev.com`, with no path.
+**Resolving a service's host.** `resolveServiceBaseUrl(service)` returns the
+origin a client for that service uses when given no `baseUrl`, with the same
+variables and validation. It reads the environment on each call and throws if
+the variable names an unapproved host. Use it when your code makes its own
+requests to a Heroku service and must target the same host as the client:
+
+```typescript
+import {resolveServiceBaseUrl} from '@heroku/heroku-fetch'
+
+const platformApiUrl = resolveServiceBaseUrl('platform') // e.g. 'https://api.staging.herokudev.com'
+```
+
+**Targeting another environment.** Point `platform` at another environment
+with `HEROKU_PLATFORM_HOST` (for example `api.staging.herokudev.com`), with
+`HEROKU_API_URL` (the variable `heroku-credential-manager`'s login reads), with
+`HEROKU_HOST`, or with an explicit `baseUrl`. `HEROKU_HOST` is an environment's
+base domain: a bare domain such as `staging.herokudev.com` means the API at
+`https://api.staging.herokudev.com`, and a value with a scheme is the API URL
+itself. A bare loopback host such as `localhost:5001` gets no `api.` prefix (use
+`http://localhost:5001` for plain HTTP), and a bare value that already starts
+with `api.` is rejected rather than doubled; set `HEROKU_PLATFORM_HOST` for an
+API host. Like the other variables, each must resolve to an origin such as
+`https://api.staging.herokudev.com`, with no path.
 Credentials are looked up per host, so pass the same host to `getAuth()` when
 you resolve the token:
 
@@ -443,7 +460,7 @@ All of these are read on Node only. The browser build reads none of them.
 | Variable | Effect |
 | --- | --- |
 | `HEROKU_API_KEY` | Default bearer token for named services, read on each request when `token` is omitted. Never sent by `custom` clients |
-| `HEROKU_PLATFORM_HOST`, then `HEROKU_API_URL` | `platform` service host |
+| `HEROKU_PLATFORM_HOST`, then `HEROKU_API_URL`, then `HEROKU_HOST` | `platform` service host (`HEROKU_HOST` is a base domain, served at `api.<domain>`) |
 | `HEROKU_DATA_HOST`, `HEROKU_POSTGRESQL_HOST` | `data` service host |
 | `HEROKU_METRICS_HOST` | `metrics` service host |
 | `HEROKU_PARTICLEBOARD_URL` | `particleboard` service host |

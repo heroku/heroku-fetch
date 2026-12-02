@@ -3,6 +3,7 @@ export {
   createCliTwoFactorPrompt,
 } from './cli/cli-two-factor-prompt.js'
 export {HerokuApiClient} from './client/index.js'
+export {resolveServiceBaseUrl} from './client/service-configurations.js'
 export {
   AuthenticationError,
   HerokuApiError,
