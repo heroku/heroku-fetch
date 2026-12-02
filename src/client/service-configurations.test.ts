@@ -162,7 +162,11 @@ describe('SERVICE_CONFIGS', () => {
       ['heroku.com', 'https://api.heroku.com'],
       ['https://api.staging.herokudev.com', 'https://api.staging.herokudev.com'],
       ['http://localhost:5001', 'http://localhost:5001'],
-    ])('reads HEROKU_HOST %s as the CLI does', (value, expected) => {
+      ['localhost:5001', 'https://localhost:5001'],
+      ['127.0.0.1', 'https://127.0.0.1'],
+      ['[::1]:5001', 'https://[::1]:5001'],
+      ['https://api.staging.herokudev.com/', 'https://api.staging.herokudev.com'],
+    ])('reads HEROKU_HOST %s as %s', (value, expected) => {
       vi.stubEnv('HEROKU_HOST', value)
 
       expect(SERVICE_CONFIGS.platform.baseUrl).toBe(expected)
@@ -186,6 +190,9 @@ describe('SERVICE_CONFIGS', () => {
       ['attacker.example', 'HEROKU_HOST must use a heroku.com, herokai.com, herokuspace.com, or herokudev.com host'],
       ['http://api.heroku.com', 'HEROKU_HOST must use https:// unless it points at localhost'],
       ['https://api.heroku.com/v3', 'HEROKU_HOST must not include a path'],
+      ['api.staging.herokudev.com', 'HEROKU_HOST must be an environment domain such as staging.herokudev.com, not an API host'],
+      ['API.heroku.com', 'Drop the leading "api." or set HEROKU_PLATFORM_HOST instead'],
+      ['localhost.attacker.example', 'HEROKU_HOST must use a heroku.com, herokai.com, herokuspace.com, or herokudev.com host'],
     ])('rejects HEROKU_HOST %s, naming the variable', (value, message) => {
       vi.stubEnv('HEROKU_HOST', value)
 

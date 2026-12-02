@@ -166,7 +166,10 @@ with `HEROKU_PLATFORM_HOST` (for example `api.staging.herokudev.com`), with
 the CLI's `HEROKU_HOST`, or with an explicit `baseUrl`. `HEROKU_HOST` is read
 as the CLI reads it: a bare domain such as `staging.herokudev.com` means the API
 at `https://api.staging.herokudev.com`, and a value with a scheme is the API URL
-itself. Like the other variables, each must resolve to an origin such as
+itself. A bare loopback host such as `localhost:5001` gets no `api.` prefix (use
+`http://localhost:5001` for plain HTTP), and a bare value that already starts
+with `api.` is rejected rather than doubled; set `HEROKU_PLATFORM_HOST` for an
+API host. Like the other variables, each must resolve to an origin such as
 `https://api.staging.herokudev.com`, with no path.
 Credentials are looked up per host, so pass the same host to `getAuth()` when
 you resolve the token:

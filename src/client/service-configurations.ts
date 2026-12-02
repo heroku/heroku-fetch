@@ -11,10 +11,26 @@ type HostVariable = [name: string, toBaseUrl: (value: string) => string] | strin
 /**
  * The Heroku CLI's reading of `HEROKU_HOST`: a value with a scheme is the API
  * URL itself; a bare domain such as `staging.herokudev.com` serves the API at
- * `api.<domain>`.
+ * `api.<domain>`. A bare loopback host is used as given, since `api.localhost`
+ * is never what's meant. A bare `api.` value is rejected rather than doubled.
  */
 function cliHostApiUrl(value: string): string {
-  return /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `api.${value}`
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) return value
+  if (LOOPBACK_HOSTNAMES.has(bareHostname(value))) return value
+  if (/^api\./i.test(value)) {
+    throw new Error('HEROKU_HOST must be an environment domain such as staging.herokudev.com, not an API host. '
+      + 'Drop the leading "api." or set HEROKU_PLATFORM_HOST instead')
+  }
+
+  return `api.${value}`
+}
+
+function bareHostname(value: string): string {
+  try {
+    return new URL(`https://${value}`).hostname
+  } catch {
+    return ''
+  }
 }
 
 /**
