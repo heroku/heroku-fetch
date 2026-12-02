@@ -9,12 +9,13 @@ const TRUSTED_HEROKU_DOMAINS = ['heroku.com', 'herokai.com', 'herokuspace.com', 
 type HostVariable = [name: string, toBaseUrl: (value: string) => string] | string
 
 /**
- * The Heroku CLI's reading of `HEROKU_HOST`: a value with a scheme is the API
- * URL itself; a bare domain such as `staging.herokudev.com` serves the API at
- * `api.<domain>`. A bare loopback host is used as given, since `api.localhost`
- * is never what's meant. A bare `api.` value is rejected rather than doubled.
+ * The Platform API URL for a `HEROKU_HOST` value, an environment's base domain:
+ * a bare domain such as `staging.herokudev.com` serves the API at `api.<domain>`,
+ * and a value with a scheme is the API URL itself. A bare loopback host is used
+ * as given, since `api.localhost` is never what's meant. A bare `api.` value is
+ * rejected rather than doubled.
  */
-function cliHostApiUrl(value: string): string {
+function platformApiUrlFromDomain(value: string): string {
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) return value
   if (LOOPBACK_HOSTNAMES.has(bareHostname(value))) return value
   if (/^api\./i.test(value)) {
@@ -100,8 +101,8 @@ function validatedEnvBaseUrl(variable: string, value: string): string {
  * variable use a `baseUrl` getter, so the variable is read when each client is
  * built, not at import. `platform` honors `HEROKU_PLATFORM_HOST`, then
  * `HEROKU_API_URL`, the variable Heroku credential-manager's login reads, so a
- * token from that login is sent to the host it was issued for, then the CLI's
- * `HEROKU_HOST` (see {@link cliHostApiUrl}). `data` honors
+ * token from that login is sent to the host it was issued for, then
+ * `HEROKU_HOST` (see {@link platformApiUrlFromDomain}). `data` honors
  * `HEROKU_DATA_HOST`, then `HEROKU_POSTGRESQL_HOST`, the variables the Heroku
  * CLI has long used for the data API. `notifications` and `repositories` set no
  * Accept default, matching what those hosts have always been sent.
@@ -138,7 +139,7 @@ export const SERVICE_CONFIGS: Record<HerokuService, ServiceConfig> = {
   },
   platform: {
     get baseUrl() {
-      return envBaseUrl(['HEROKU_PLATFORM_HOST', 'HEROKU_API_URL', ['HEROKU_HOST', cliHostApiUrl]], 'https://api.heroku.com')
+      return envBaseUrl(['HEROKU_PLATFORM_HOST', 'HEROKU_API_URL', ['HEROKU_HOST', platformApiUrlFromDomain]], 'https://api.heroku.com')
     },
     defaultAccept: HEROKU_V3_ACCEPT,
   },

@@ -163,9 +163,9 @@ const platformApiUrl = resolveServiceBaseUrl('platform') // e.g. 'https://api.st
 **Targeting another environment.** Point `platform` at another environment
 with `HEROKU_PLATFORM_HOST` (for example `api.staging.herokudev.com`), with
 `HEROKU_API_URL` (the variable `heroku-credential-manager`'s login reads), with
-the CLI's `HEROKU_HOST`, or with an explicit `baseUrl`. `HEROKU_HOST` is read
-as the CLI reads it: a bare domain such as `staging.herokudev.com` means the API
-at `https://api.staging.herokudev.com`, and a value with a scheme is the API URL
+`HEROKU_HOST`, or with an explicit `baseUrl`. `HEROKU_HOST` is an environment's
+base domain: a bare domain such as `staging.herokudev.com` means the API at
+`https://api.staging.herokudev.com`, and a value with a scheme is the API URL
 itself. A bare loopback host such as `localhost:5001` gets no `api.` prefix (use
 `http://localhost:5001` for plain HTTP), and a bare value that already starts
 with `api.` is rejected rather than doubled; set `HEROKU_PLATFORM_HOST` for an
@@ -460,7 +460,7 @@ All of these are read on Node only. The browser build reads none of them.
 | Variable | Effect |
 | --- | --- |
 | `HEROKU_API_KEY` | Default bearer token for named services, read on each request when `token` is omitted. Never sent by `custom` clients |
-| `HEROKU_PLATFORM_HOST`, then `HEROKU_API_URL`, then `HEROKU_HOST` | `platform` service host (`HEROKU_HOST` as the CLI reads it: `api.<domain>`) |
+| `HEROKU_PLATFORM_HOST`, then `HEROKU_API_URL`, then `HEROKU_HOST` | `platform` service host (`HEROKU_HOST` is a base domain, served at `api.<domain>`) |
 | `HEROKU_DATA_HOST`, `HEROKU_POSTGRESQL_HOST` | `data` service host |
 | `HEROKU_METRICS_HOST` | `metrics` service host |
 | `HEROKU_PARTICLEBOARD_URL` | `particleboard` service host |
