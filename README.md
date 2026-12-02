@@ -104,7 +104,7 @@ What the ordering means for you:
 
 | Import | What you get |
 | --- | --- |
-| `@heroku/heroku-fetch` (Node) | The client, the error classes, and `cliTwoFactorPrompt` / `createCliTwoFactorPrompt` |
+| `@heroku/heroku-fetch` (Node) | The client, the error classes, `resolveServiceBaseUrl`, and `cliTwoFactorPrompt` / `createCliTwoFactorPrompt` |
 | `@heroku/heroku-fetch` (bundler with the `browser` condition) | The client and the error classes only. There are no CLI helpers, nothing is read from `process.env` by default, and no `User-Agent` is set |
 | `@heroku/heroku-fetch/client/environment-defaults.js` | `getDefaultFetch()`: the proxy-aware `fetch` the client uses on Node, for use with other libraries |
 
@@ -147,6 +147,18 @@ client throws:
   hosts.
 - A bare hostname gets `https://` added. The value must not include
   credentials, a path, a query, or a fragment.
+
+**Resolving a service's host.** `resolveServiceBaseUrl(service)` returns the
+origin a client for that service uses when given no `baseUrl`, with the same
+variables and validation. It reads the environment on each call and throws if
+the variable names an unapproved host. Use it when your code makes its own
+requests to a Heroku service and must target the same host as the client:
+
+```typescript
+import {resolveServiceBaseUrl} from '@heroku/heroku-fetch'
+
+const platformApiUrl = resolveServiceBaseUrl('platform') // e.g. 'https://api.staging.herokudev.com'
+```
 
 **Targeting another environment.** heroku-fetch doesn't read the CLI's
 `HEROKU_HOST`. Point `platform` at another environment with

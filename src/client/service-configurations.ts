@@ -118,3 +118,16 @@ export const SERVICE_CONFIGS: Record<HerokuService, ServiceConfig> = {
     },
   },
 }
+
+/**
+ * The base URL a `service` client uses when created without `baseUrl`: the
+ * service's host override variable, validated as above, else its default.
+ * Reads `process.env` on each call and throws, naming the variable, if it
+ * holds an unapproved host. Lets a consumer that makes its own requests to a
+ * Heroku service use the same host as the client.
+ */
+export function resolveServiceBaseUrl(service: Exclude<HerokuService, 'custom'>): string {
+  const baseUrl = (SERVICE_CONFIGS as Partial<Record<string, ServiceConfig>>)[service]?.baseUrl
+  if (!baseUrl) throw new Error(`Service "${service}" has no default base URL`)
+  return baseUrl
+}

@@ -3,7 +3,7 @@ import {
 } from 'vitest'
 
 import {HerokuApiClient} from './index.js'
-import {SERVICE_CONFIGS} from './service-configurations.js'
+import {resolveServiceBaseUrl, SERVICE_CONFIGS} from './service-configurations.js'
 
 describe('environment service host configuration', () => {
   afterEach(() => {
@@ -168,5 +168,51 @@ describe('SERVICE_CONFIGS', () => {
 
       expect(SERVICE_CONFIGS.platform.baseUrl).toBe('https://api.heroku.com')
     })
+  })
+})
+
+describe('resolveServiceBaseUrl', () => {
+  beforeEach(() => {
+    for (const variable of ['HEROKU_PLATFORM_HOST', 'HEROKU_API_URL', 'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy']) {
+      vi.stubEnv(variable, '')
+    }
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it('returns the service default when no override is set', () => {
+    expect(resolveServiceBaseUrl('platform')).toBe('https://api.heroku.com')
+    expect(resolveServiceBaseUrl('metrics')).toBe('https://api.metrics.heroku.com')
+  })
+
+  it.each([
+    [{HEROKU_PLATFORM_HOST: 'api.staging.herokudev.com'}],
+    [{HEROKU_API_URL: 'https://api.staging.herokudev.com/'}],
+    [{HEROKU_API_URL: 'https://api.heroku.com', HEROKU_PLATFORM_HOST: 'http://localhost:5001'}],
+    [{HEROKU_API_URL: 'https://api.staging.herokudev.com', HEROKU_PLATFORM_HOST: ' '}],
+  ])('matches the host a platform client sends to for %o', async vars => {
+    for (const [variable, value] of Object.entries(vars)) vi.stubEnv(variable, value)
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json({}))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await new HerokuApiClient({service: 'platform', token: 'test-token'}).get('/apps')
+
+    const [input] = fetchMock.mock.calls[0]
+    const requestUrl = input instanceof Request ? input.url : String(input)
+    expect(new URL(requestUrl).origin).toBe(resolveServiceBaseUrl('platform'))
+  })
+
+  it('throws, naming the variable, for an unapproved host', () => {
+    vi.stubEnv('HEROKU_API_URL', 'https://attacker.example')
+
+    expect(() => resolveServiceBaseUrl('platform'))
+      .toThrow('HEROKU_API_URL must use a heroku.com, herokai.com, herokuspace.com, or herokudev.com host')
+  })
+
+  it('throws for a service without a default host', () => {
+    expect(() => resolveServiceBaseUrl('custom' as 'platform')).toThrow('Service "custom" has no default base URL')
   })
 })
