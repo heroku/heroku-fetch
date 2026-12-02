@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.1](https://github.com/heroku/heroku-fetch/compare/heroku-fetch-v0.5.0...heroku-fetch-v0.5.1) (2026-12-02)
+
+
+### Features
+
+* export resolveServiceBaseUrl ([#124](https://github.com/heroku/heroku-fetch/issues/124)) ([0033b2a](https://github.com/heroku/heroku-fetch/commit/0033b2a43b3751c15d58846fb060efcd5b1f788e))
+
+
+### Dependencies
+
+* bump cross-spawn from 7.0.6 to 7.1.2 ([#122](https://github.com/heroku/heroku-fetch/issues/122)) ([72c51b8](https://github.com/heroku/heroku-fetch/commit/72c51b819bed017f12e0e9d857ef860442d9a17b))
+* bump ws from 8.21.1 to 8.23.1 ([#121](https://github.com/heroku/heroku-fetch/issues/121)) ([3bf107a](https://github.com/heroku/heroku-fetch/commit/3bf107a1aebc105d130604db4247b4f67c8a0343))
+
 ## [0.5.0](https://github.com/heroku/heroku-fetch/compare/heroku-fetch-v0.4.1...heroku-fetch-v0.5.0) (2026-11-30)
 
 
