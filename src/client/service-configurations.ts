@@ -5,6 +5,18 @@ const HEROKU_V3_ACCEPT = 'application/vnd.heroku+json; version=3'
 const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', '[::1]', 'localhost'])
 const TRUSTED_HEROKU_DOMAINS = ['heroku.com', 'herokai.com', 'herokuspace.com', 'herokudev.com']
 
+/** A host variable's name, or its name and a function mapping its value to a base URL. */
+type HostVariable = [name: string, toBaseUrl: (value: string) => string] | string
+
+/**
+ * The Heroku CLI's reading of `HEROKU_HOST`: a value with a scheme is the API
+ * URL itself; a bare domain such as `staging.herokudev.com` serves the API at
+ * `api.<domain>`.
+ */
+function cliHostApiUrl(value: string): string {
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `api.${value}`
+}
+
 /**
  * The base URL from the first of `variables` that is set, else `fallback`.
  * Values are trimmed, and blank ones are skipped. A bare hostname gets `https://`;
@@ -16,13 +28,14 @@ const TRUSTED_HEROKU_DOMAINS = ['heroku.com', 'herokai.com', 'herokuspace.com', 
  * token is never sent unencrypted to a remote host. Errors name the variable but
  * never echo its value.
  */
-function envBaseUrl(variables: string[], fallback: string): string {
+function envBaseUrl(variables: HostVariable[], fallback: string): string {
   const env = typeof process === 'undefined' ? undefined : process.env
-  for (const variable of variables) {
+  for (const entry of variables) {
+    const [variable, toBaseUrl] = typeof entry === 'string' ? [entry] : entry
     const value = env?.[variable]?.trim()
     if (!value) continue
 
-    return validatedEnvBaseUrl(variable, value)
+    return validatedEnvBaseUrl(variable, toBaseUrl ? toBaseUrl(value) : value)
   }
 
   return fallback
@@ -71,7 +84,8 @@ function validatedEnvBaseUrl(variable: string, value: string): string {
  * variable use a `baseUrl` getter, so the variable is read when each client is
  * built, not at import. `platform` honors `HEROKU_PLATFORM_HOST`, then
  * `HEROKU_API_URL`, the variable Heroku credential-manager's login reads, so a
- * token from that login is sent to the host it was issued for. `data` honors
+ * token from that login is sent to the host it was issued for, then the CLI's
+ * `HEROKU_HOST` (see {@link cliHostApiUrl}). `data` honors
  * `HEROKU_DATA_HOST`, then `HEROKU_POSTGRESQL_HOST`, the variables the Heroku
  * CLI has long used for the data API. `notifications` and `repositories` set no
  * Accept default, matching what those hosts have always been sent.
@@ -108,7 +122,7 @@ export const SERVICE_CONFIGS: Record<HerokuService, ServiceConfig> = {
   },
   platform: {
     get baseUrl() {
-      return envBaseUrl(['HEROKU_PLATFORM_HOST', 'HEROKU_API_URL'], 'https://api.heroku.com')
+      return envBaseUrl(['HEROKU_PLATFORM_HOST', 'HEROKU_API_URL', ['HEROKU_HOST', cliHostApiUrl]], 'https://api.heroku.com')
     },
     defaultAccept: HEROKU_V3_ACCEPT,
   },

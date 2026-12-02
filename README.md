@@ -115,7 +115,7 @@ build by path. The types are identical in both builds.
 
 | `service` | Default base URL | Override env var | Default `Accept` |
 | --- | --- | --- | --- |
-| `platform` (default) | `https://api.heroku.com` | `HEROKU_PLATFORM_HOST`, then `HEROKU_API_URL` | Heroku v3 |
+| `platform` (default) | `https://api.heroku.com` | `HEROKU_PLATFORM_HOST`, then `HEROKU_API_URL`, then `HEROKU_HOST` | Heroku v3 |
 | `data` | `https://api.data.heroku.com` | `HEROKU_DATA_HOST`, then `HEROKU_POSTGRESQL_HOST` | Heroku v3 |
 | `metrics` | `https://api.metrics.heroku.com` | `HEROKU_METRICS_HOST` | Heroku v3 |
 | `particleboard` | `https://particleboard.heroku.com` | `HEROKU_PARTICLEBOARD_URL` | Heroku v3 |
@@ -160,12 +160,14 @@ import {resolveServiceBaseUrl} from '@heroku/heroku-fetch'
 const platformApiUrl = resolveServiceBaseUrl('platform') // e.g. 'https://api.staging.herokudev.com'
 ```
 
-**Targeting another environment.** heroku-fetch doesn't read the CLI's
-`HEROKU_HOST`. Point `platform` at another environment with
-`HEROKU_PLATFORM_HOST` (for example `api.staging.herokudev.com`), with
-`HEROKU_API_URL` (the variable `heroku-credential-manager`'s login reads), or
-with an explicit `baseUrl`. Like the other variables, `HEROKU_API_URL` must be
-an origin such as `https://api.staging.herokudev.com`, with no path.
+**Targeting another environment.** Point `platform` at another environment
+with `HEROKU_PLATFORM_HOST` (for example `api.staging.herokudev.com`), with
+`HEROKU_API_URL` (the variable `heroku-credential-manager`'s login reads), with
+the CLI's `HEROKU_HOST`, or with an explicit `baseUrl`. `HEROKU_HOST` is read
+as the CLI reads it: a bare domain such as `staging.herokudev.com` means the API
+at `https://api.staging.herokudev.com`, and a value with a scheme is the API URL
+itself. Like the other variables, each must resolve to an origin such as
+`https://api.staging.herokudev.com`, with no path.
 Credentials are looked up per host, so pass the same host to `getAuth()` when
 you resolve the token:
 
@@ -455,7 +457,7 @@ All of these are read on Node only. The browser build reads none of them.
 | Variable | Effect |
 | --- | --- |
 | `HEROKU_API_KEY` | Default bearer token for named services, read on each request when `token` is omitted. Never sent by `custom` clients |
-| `HEROKU_PLATFORM_HOST`, then `HEROKU_API_URL` | `platform` service host |
+| `HEROKU_PLATFORM_HOST`, then `HEROKU_API_URL`, then `HEROKU_HOST` | `platform` service host (`HEROKU_HOST` as the CLI reads it: `api.<domain>`) |
 | `HEROKU_DATA_HOST`, `HEROKU_POSTGRESQL_HOST` | `data` service host |
 | `HEROKU_METRICS_HOST` | `metrics` service host |
 | `HEROKU_PARTICLEBOARD_URL` | `particleboard` service host |
