@@ -1,8 +1,17 @@
 import type {HerokuService, ServiceConfig} from '../types.js'
 
-import {hasUrlScheme, isLoopbackHostname, isTrustedHerokuHost} from './trusted-hosts.js'
+import {
+  hasUrlScheme, isLoopbackHostname, isTrustedHerokuHost, TRUSTED_HEROKU_DOMAINS_TEXT,
+} from './trusted-hosts.js'
 
 const HEROKU_V3_ACCEPT = 'application/vnd.heroku+json; version=3'
+
+/**
+ * Staging Particleboard runs as a Heroku-owned app on herokuapp.com, a domain
+ * any customer app can use, so `particleboard` accepts this one exact hostname
+ * (over `https://`) rather than the herokuapp.com domain.
+ */
+const PARTICLEBOARD_STAGING_HOSTNAME = 'particleboard-staging-cloud.herokuapp.com'
 
 /** A host variable's name, or its name and a function mapping its value to a base URL. */
 type HostVariable = [name: string, toBaseUrl: (value: string) => string] | string
@@ -42,22 +51,23 @@ function bareHostname(value: string): string {
  * The value must be a host {@link isTrustedHerokuHost} accepts: an approved
  * Heroku domain over `https://`, or loopback (local development), so the
  * client's bearer token is never sent unencrypted to a remote host. Errors name
- * the variable but never echo its value.
+ * the variable but never echo its value. `extraHostnames` lists exact hostnames
+ * this service also accepts over `https://`.
  */
-function envBaseUrl(variables: HostVariable[], fallback: string): string {
+function envBaseUrl(variables: HostVariable[], fallback: string, extraHostnames: readonly string[] = []): string {
   const env = typeof process === 'undefined' ? undefined : process.env
   for (const entry of variables) {
     const [variable, toBaseUrl] = typeof entry === 'string' ? [entry] : entry
     const value = env?.[variable]?.trim()
     if (!value) continue
 
-    return validatedEnvBaseUrl(variable, toBaseUrl ? toBaseUrl(value) : value)
+    return validatedEnvBaseUrl(variable, toBaseUrl ? toBaseUrl(value) : value, extraHostnames)
   }
 
   return fallback
 }
 
-function validatedEnvBaseUrl(variable: string, value: string): string {
+function validatedEnvBaseUrl(variable: string, value: string, extraHostnames: readonly string[]): string {
   const candidate = hasUrlScheme(value) ? value : `https://${value}`
   let url: URL
 
@@ -85,8 +95,9 @@ function validatedEnvBaseUrl(variable: string, value: string): string {
     throw new Error(`${variable} must use https:// unless it points at localhost`)
   }
 
-  if (!isTrustedHerokuHost(url)) {
-    throw new Error(`${variable} must use a heroku.com, herokai.com, herokuspace.com, or herokudev.com host`)
+  const extraHost = url.protocol === 'https:' && extraHostnames.includes(url.hostname)
+  if (!extraHost && !isTrustedHerokuHost(url)) {
+    throw new Error(`${variable} must use a ${TRUSTED_HEROKU_DOMAINS_TEXT} host`)
   }
 
   return url.origin
@@ -127,7 +138,7 @@ export const SERVICE_CONFIGS: Record<HerokuService, ServiceConfig> = {
   },
   particleboard: {
     get baseUrl() {
-      return envBaseUrl(['HEROKU_PARTICLEBOARD_URL'], 'https://particleboard.heroku.com')
+      return envBaseUrl(['HEROKU_PARTICLEBOARD_URL'], 'https://particleboard.heroku.com', [PARTICLEBOARD_STAGING_HOSTNAME])
     },
     defaultAccept: HEROKU_V3_ACCEPT,
   },

@@ -29,7 +29,7 @@ describe('isTrustedHerokuHost', () => {
   })
 
   it('ignores the path, query, port, and user info of a request URL', () => {
-    expect(isTrustedHerokuHost('https://api.heroku.com:443/apps/my-app?page=2#top')).toBe(true)
+    expect(isTrustedHerokuHost('https://api.heroku.com:8443/apps/my-app?page=2#top')).toBe(true)
     expect(isTrustedHerokuHost('https://user@api.heroku.com/account')).toBe(true)
   })
 
@@ -41,7 +41,40 @@ describe('isTrustedHerokuHost', () => {
 
   it('accepts a URL object', () => {
     expect(isTrustedHerokuHost(new URL('https://api.heroku.com/apps'))).toBe(true)
+    expect(isTrustedHerokuHost(new URL('/apps', 'https://api.heroku.com'))).toBe(true)
+    expect(isTrustedHerokuHost(new URL('http://localhost:5001/apps'))).toBe(true)
     expect(isTrustedHerokuHost(new URL('https://attacker.example/apps'))).toBe(false)
+    expect(isTrustedHerokuHost(new URL('http://api.heroku.com/apps'))).toBe(false)
+  })
+
+  it.each([
+    'https://evil.com{.heroku.com/apps',
+    'https://evil.com}.heroku.com/apps',
+    'https://evil.com%7b.heroku.com/apps',
+    'https://evil.com;.heroku.com/apps',
+    'https://evil.com`.heroku.com/apps',
+    'https://evil.com".heroku.com/apps',
+    'https://evil.com|.heroku.com/apps',
+    'evil.com{.heroku.com',
+    new URL('https://evil.com{.heroku.com/apps'),
+  ])('rejects %s, whose hostname has a character other than letters, digits, dots, and hyphens', target => {
+    // URL keeps these in the hostname, but Node's legacy url.parse, which some
+    // HTTP clients send with, ends the host at them and connects to evil.com.
+    expect(isTrustedHerokuHost(target)).toBe(false)
+  })
+
+  it('trusts an internationalized subdomain, which URL spells in punycode', () => {
+    expect(isTrustedHerokuHost('https://bücher.heroku.com')).toBe(true)
+  })
+
+  it.each([
+    undefined,
+    null,
+    42,
+    {hostname: 'api.heroku.com', protocol: 'https:'},
+    {href: 'https://api.heroku.com'},
+  ])('rejects %j, which is neither a string nor a URL', target => {
+    expect(isTrustedHerokuHost(target as unknown as string)).toBe(false)
   })
 
   it.each([
@@ -55,6 +88,9 @@ describe('isTrustedHerokuHost', () => {
     'https://attacker.example/api.heroku.com',
     'https://attacker.example?host=api.heroku.com',
     'https://api.heroku.com@attacker.example',
+    'http://localhost.',
+    'http://127.0.0.2',
+    'http://foo.localhost',
   ])('rejects the lookalike or untrusted host %s', target => {
     expect(isTrustedHerokuHost(target)).toBe(false)
   })
@@ -83,6 +119,8 @@ describe('isTrustedHerokuHost', () => {
     'ws://api.heroku.com',
     'wss://api.heroku.com',
     'file://localhost/etc/passwd',
+    'ws://localhost:5001',
+    'ftp://127.0.0.1',
   ])('rejects the non-http scheme in %s', target => {
     expect(isTrustedHerokuHost(target)).toBe(false)
   })

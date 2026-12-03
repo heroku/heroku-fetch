@@ -142,7 +142,9 @@ client throws:
 
 - The host must be `heroku.com`, `herokai.com`, `herokuspace.com`,
   `herokudev.com`, a subdomain of one of these, or `localhost` / `127.0.0.1` /
-  `[::1]`. `*.herokuapp.com` is **not** accepted.
+  `[::1]`. `*.herokuapp.com` is **not** accepted, except that
+  `HEROKU_PARTICLEBOARD_URL` also accepts the staging Particleboard host,
+  `particleboard-staging-cloud.herokuapp.com`.
 - The value must use `https://`. Plain `http://` is allowed only for loopback
   hosts.
 - A bare hostname gets `https://` added. The value must not include
@@ -165,9 +167,13 @@ applies the same host rule to any URL or host, so code that sends a Heroku
 token itself, outside a client, can make the same decision. It returns `true`
 for a host in the approved domains above over `https://`, and for a loopback
 host over `http://` or `https://`. It returns `false` for any other host or
-scheme, and for a value that doesn't parse. A string without a scheme is read
-as a host over `https://`. Only the scheme and hostname are checked, so a
-request URL with a path or query can be passed as is:
+scheme, for a hostname with characters other than letters, digits, dots, and
+hyphens, and for a value that doesn't parse. Only the scheme and hostname are
+checked, so a URL's path, query, and port don't change the answer.
+
+A string without a scheme is read as a host only, over `https://`. Pass a
+request URL as an absolute URL or a `URL`, resolving a relative one against its
+base first: `//host/path` and `host/path` are read as `https://` URLs.
 
 ```typescript
 import {isTrustedHerokuHost} from '@heroku/heroku-fetch'
@@ -177,6 +183,7 @@ isTrustedHerokuHost('api.staging.herokudev.com') // true
 isTrustedHerokuHost('http://localhost:5001') // true
 isTrustedHerokuHost('http://api.heroku.com') // false: plain http
 isTrustedHerokuHost('https://heroku.com.example.com') // false
+isTrustedHerokuHost(new URL('/apps', 'https://api.heroku.com')) // true
 ```
 
 **Targeting another environment.** Point `platform` at another environment
