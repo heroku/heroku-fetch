@@ -4,6 +4,7 @@ export {
 } from './cli/cli-two-factor-prompt.js'
 export {HerokuApiClient} from './client/index.js'
 export {resolveServiceBaseUrl} from './client/service-configurations.js'
+export {isTrustedHerokuHost} from './client/trusted-hosts.js'
 export {
   AuthenticationError,
   HerokuApiError,

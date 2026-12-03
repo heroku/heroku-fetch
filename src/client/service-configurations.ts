@@ -1,9 +1,8 @@
 import type {HerokuService, ServiceConfig} from '../types.js'
 
-const HEROKU_V3_ACCEPT = 'application/vnd.heroku+json; version=3'
+import {hasUrlScheme, isLoopbackHostname, isTrustedHerokuHost} from './trusted-hosts.js'
 
-const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', '[::1]', 'localhost'])
-const TRUSTED_HEROKU_DOMAINS = ['heroku.com', 'herokai.com', 'herokuspace.com', 'herokudev.com']
+const HEROKU_V3_ACCEPT = 'application/vnd.heroku+json; version=3'
 
 /** A host variable's name, or its name and a function mapping its value to a base URL. */
 type HostVariable = [name: string, toBaseUrl: (value: string) => string] | string
@@ -16,8 +15,8 @@ type HostVariable = [name: string, toBaseUrl: (value: string) => string] | strin
  * rejected rather than doubled.
  */
 function platformApiUrlFromDomain(value: string): string {
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) return value
-  if (LOOPBACK_HOSTNAMES.has(bareHostname(value))) return value
+  if (hasUrlScheme(value)) return value
+  if (isLoopbackHostname(bareHostname(value))) return value
   if (/^api\./i.test(value)) {
     throw new Error('HEROKU_HOST must be an environment domain such as staging.herokudev.com, not an API host. '
       + 'Drop the leading "api." or set HEROKU_PLATFORM_HOST instead')
@@ -40,10 +39,10 @@ function bareHostname(value: string): string {
  * a value with an `http://` or `https://` scheme is parsed as given.
  * `process` and `process.env` are guarded for browser builds.
  *
- * Hostnames must be in an approved Heroku domain or loopback. Plain `http://` is
- * allowed only for loopback hosts (local development), so the client's bearer
- * token is never sent unencrypted to a remote host. Errors name the variable but
- * never echo its value.
+ * The value must be a host {@link isTrustedHerokuHost} accepts: an approved
+ * Heroku domain over `https://`, or loopback (local development), so the
+ * client's bearer token is never sent unencrypted to a remote host. Errors name
+ * the variable but never echo its value.
  */
 function envBaseUrl(variables: HostVariable[], fallback: string): string {
   const env = typeof process === 'undefined' ? undefined : process.env
@@ -59,8 +58,7 @@ function envBaseUrl(variables: HostVariable[], fallback: string): string {
 }
 
 function validatedEnvBaseUrl(variable: string, value: string): string {
-  const explicitScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(value)
-  const candidate = explicitScheme ? value : `https://${value}`
+  const candidate = hasUrlScheme(value) ? value : `https://${value}`
   let url: URL
 
   try {
@@ -83,13 +81,11 @@ function validatedEnvBaseUrl(variable: string, value: string): string {
     throw new Error(`${variable} must not include a path, query, or fragment`)
   }
 
-  const loopback = LOOPBACK_HOSTNAMES.has(url.hostname)
-  if (url.protocol === 'http:' && !loopback) {
+  if (url.protocol === 'http:' && !isLoopbackHostname(url.hostname)) {
     throw new Error(`${variable} must use https:// unless it points at localhost`)
   }
 
-  const approvedDomain = TRUSTED_HEROKU_DOMAINS.some(domain => url.hostname === domain || url.hostname.endsWith(`.${domain}`))
-  if (!loopback && !approvedDomain) {
+  if (!isTrustedHerokuHost(url)) {
     throw new Error(`${variable} must use a heroku.com, herokai.com, herokuspace.com, or herokudev.com host`)
   }
 
@@ -100,9 +96,7 @@ function validatedEnvBaseUrl(variable: string, value: string): string {
  * Per-service defaults. Services whose host can be overridden by an environment
  * variable use a `baseUrl` getter, so the variable is read when each client is
  * built, not at import. `platform` honors `HEROKU_PLATFORM_HOST`, then
- * `HEROKU_API_URL`, the variable Heroku credential-manager's login reads, so a
- * token from that login is sent to the host it was issued for, then
- * `HEROKU_HOST` (see {@link platformApiUrlFromDomain}). `data` honors
+ * `HEROKU_API_URL`, then `HEROKU_HOST` (see {@link platformApiUrlFromDomain}). `data` honors
  * `HEROKU_DATA_HOST`, then `HEROKU_POSTGRESQL_HOST`, the variables the Heroku
  * CLI has long used for the data API. `notifications` and `repositories` set no
  * Accept default, matching what those hosts have always been sent.
