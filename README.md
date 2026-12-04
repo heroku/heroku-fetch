@@ -175,6 +175,10 @@ A string without a scheme is read as a host only, over `https://`. Pass a
 request URL as an absolute URL or a `URL`, resolving a relative one against its
 base first: `//host/path` and `host/path` are read as `https://` URLs.
 
+It has no per-service exceptions, so it returns `false` for the staging
+Particleboard host. To send a token to a service, take the host from
+`resolveServiceBaseUrl`.
+
 ```typescript
 import {isTrustedHerokuHost} from '@heroku/heroku-fetch'
 

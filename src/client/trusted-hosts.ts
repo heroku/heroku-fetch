@@ -45,6 +45,10 @@ export function isLoopbackHostname(hostname: string): boolean {
  * hostname, a hostname with characters other than letters, digits, dots, and
  * hyphens, and a value that doesn't parse are not trusted. Only the scheme and
  * hostname are checked, so the path, query, and port don't change the answer.
+ *
+ * It has no per-service exceptions, such as the staging Particleboard host
+ * `particleboard` accepts. To send a token to a service, take the host from
+ * `resolveServiceBaseUrl`.
  */
 export function isTrustedHerokuHost(target: string | URL): boolean {
   let url: URL
