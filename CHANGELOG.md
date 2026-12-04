@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/heroku/heroku-fetch/compare/heroku-fetch-v0.5.1...heroku-fetch-v0.5.2) (2026-12-04)
+
+
+### Features
+
+* export isTrustedHerokuHost (W-25128052) ([#125](https://github.com/heroku/heroku-fetch/issues/125)) ([f73e939](https://github.com/heroku/heroku-fetch/commit/f73e939ba584f5433c79a57bf03d25c7078fd0cf))
+
 ## [0.5.1](https://github.com/heroku/heroku-fetch/compare/heroku-fetch-v0.5.0...heroku-fetch-v0.5.1) (2026-12-02)
 
 
