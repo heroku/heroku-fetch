@@ -104,8 +104,8 @@ What the ordering means for you:
 
 | Import | What you get |
 | --- | --- |
-| `@heroku/heroku-fetch` (Node) | The client, the error classes, `resolveServiceBaseUrl`, and `cliTwoFactorPrompt` / `createCliTwoFactorPrompt` |
-| `@heroku/heroku-fetch` (bundler with the `browser` condition) | The client and the error classes only. There are no CLI helpers, nothing is read from `process.env` by default, and no `User-Agent` is set |
+| `@heroku/heroku-fetch` (Node) | The client, the error classes, `resolveServiceBaseUrl`, `isTrustedHerokuHost`, and `cliTwoFactorPrompt` / `createCliTwoFactorPrompt` |
+| `@heroku/heroku-fetch` (bundler with the `browser` condition) | The client, the error classes, and `isTrustedHerokuHost` only. There are no CLI helpers, nothing is read from `process.env` by default, and no `User-Agent` is set |
 | `@heroku/heroku-fetch/client/environment-defaults.js` | `getDefaultFetch()`: the proxy-aware `fetch` the client uses on Node, for use with other libraries |
 
 Your bundler resolves the right build for you; you don't import the browser
@@ -142,7 +142,9 @@ client throws:
 
 - The host must be `heroku.com`, `herokai.com`, `herokuspace.com`,
   `herokudev.com`, a subdomain of one of these, or `localhost` / `127.0.0.1` /
-  `[::1]`. `*.herokuapp.com` is **not** accepted.
+  `[::1]`. `*.herokuapp.com` is **not** accepted, except that
+  `HEROKU_PARTICLEBOARD_URL` also accepts the staging Particleboard host,
+  `particleboard-staging-cloud.herokuapp.com`.
 - The value must use `https://`. Plain `http://` is allowed only for loopback
   hosts.
 - A bare hostname gets `https://` added. The value must not include
@@ -160,10 +162,37 @@ import {resolveServiceBaseUrl} from '@heroku/heroku-fetch'
 const platformApiUrl = resolveServiceBaseUrl('platform') // e.g. 'https://api.staging.herokudev.com'
 ```
 
+**Checking a host before sending a token.** `isTrustedHerokuHost(target)`
+applies the same host rule to any URL or host, so code that sends a Heroku
+token itself, outside a client, can make the same decision. It returns `true`
+for a host in the approved domains above over `https://`, and for a loopback
+host over `http://` or `https://`. It returns `false` for any other host or
+scheme, for a hostname with characters other than letters, digits, dots, and
+hyphens, and for a value that doesn't parse. Only the scheme and hostname are
+checked, so a URL's path, query, and port don't change the answer.
+
+A string without a scheme is read as a host only, over `https://`. Pass a
+request URL as an absolute URL or a `URL`, resolving a relative one against its
+base first: `//host/path` and `host/path` are read as `https://` URLs.
+
+It has no per-service exceptions, so it returns `false` for the staging
+Particleboard host. To send a token to a service, take the host from
+`resolveServiceBaseUrl`.
+
+```typescript
+import {isTrustedHerokuHost} from '@heroku/heroku-fetch'
+
+isTrustedHerokuHost('https://api.heroku.com/apps') // true
+isTrustedHerokuHost('api.staging.herokudev.com') // true
+isTrustedHerokuHost('http://localhost:5001') // true
+isTrustedHerokuHost('http://api.heroku.com') // false: plain http
+isTrustedHerokuHost('https://heroku.com.example.com') // false
+isTrustedHerokuHost(new URL('/apps', 'https://api.heroku.com')) // true
+```
+
 **Targeting another environment.** Point `platform` at another environment
 with `HEROKU_PLATFORM_HOST` (for example `api.staging.herokudev.com`), with
-`HEROKU_API_URL` (the variable `heroku-credential-manager`'s login reads), with
-`HEROKU_HOST`, or with an explicit `baseUrl`. `HEROKU_HOST` is an environment's
+`HEROKU_API_URL`, with `HEROKU_HOST`, or with an explicit `baseUrl`. `HEROKU_HOST` is an environment's
 base domain: a bare domain such as `staging.herokudev.com` means the API at
 `https://api.staging.herokudev.com`, and a value with a scheme is the API URL
 itself. A bare loopback host such as `localhost:5001` gets no `api.` prefix (use

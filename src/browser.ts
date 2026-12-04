@@ -9,6 +9,7 @@
  */
 
 export {HerokuApiClient} from './client/index.js'
+export {isTrustedHerokuHost} from './client/trusted-hosts.js'
 export {
   AuthenticationError,
   HerokuApiError,

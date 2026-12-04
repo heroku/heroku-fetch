@@ -1461,6 +1461,33 @@ describe('SERVICE_CONFIGS', () => {
       expect(SERVICE_CONFIGS.particleboard.baseUrl).toBe('https://particleboard.heroku.com')
     })
 
+    it.each([
+      'https://particleboard-staging-cloud.herokuapp.com',
+      'particleboard-staging-cloud.herokuapp.com',
+      'https://Particleboard-Staging-Cloud.HerokuApp.com/',
+    ])('accepts the staging Particleboard host %s', value => {
+      vi.stubEnv('HEROKU_PARTICLEBOARD_URL', value)
+
+      expect(SERVICE_CONFIGS.particleboard.baseUrl).toBe('https://particleboard-staging-cloud.herokuapp.com')
+    })
+
+    it.each([
+      'http://particleboard-staging-cloud.herokuapp.com',
+      'https://evil.herokuapp.com',
+      'https://x.particleboard-staging-cloud.herokuapp.com',
+      'https://particleboard-staging-cloud.herokuapp.com.attacker.example',
+    ])('rejects HEROKU_PARTICLEBOARD_URL %s', value => {
+      vi.stubEnv('HEROKU_PARTICLEBOARD_URL', value)
+
+      expect(() => SERVICE_CONFIGS.particleboard.baseUrl).toThrow(/HEROKU_PARTICLEBOARD_URL must/)
+    })
+
+    it('accepts the staging Particleboard host only for particleboard', () => {
+      vi.stubEnv('HEROKU_DATA_HOST', 'https://particleboard-staging-cloud.herokuapp.com')
+
+      expect(() => SERVICE_CONFIGS.data.baseUrl).toThrow(/HEROKU_DATA_HOST must use a heroku\.com/)
+    })
+
     it('falls back to the default where there is no process', () => {
       // stubGlobal needs an explicit undefined to remove the global.
       // eslint-disable-next-line unicorn/no-useless-undefined
