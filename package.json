@@ -73,5 +73,10 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "@oclif/core": {
+      "minimatch": "^11.0.10"
+    }
   }
 }
