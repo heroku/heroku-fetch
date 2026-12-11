@@ -1,3 +1,4 @@
+import {inspect} from 'node:util'
 import {
   describe, expect, it, vi,
 } from 'vitest'
@@ -70,6 +71,100 @@ describe('scrubForLog', () => {
       'Authorization: Digest [REDACTED]',
       'Authorization: Bearer [REDACTED]',
     ].join('\n'))
+  })
+
+  it('redacts a JWT, a Cookie header and a ?password= value in an Error message', async () => {
+    const jwt = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'c2lnbmF0dXJlMTIzNDU2'].join('.')
+    const error = new Error(`jwt ${jwt}\nCookie: sid=abc123; theme=dark\nGET /x?password=hunter2&ok=1`)
+
+    const {message} = await scrubForLog(error) as {message: string}
+
+    expect(message).not.toContain(jwt)
+    expect(message).not.toContain('abc123')
+    expect(message).not.toContain('hunter2')
+    expect(message).toContain('Cookie: [REDACTED]')
+    expect(message).toContain('?password=[REDACTED]&ok=1')
+  })
+
+  it('redacts a config_vars key', async () => {
+    const result = await scrubForLog({config_vars: {DATABASE_URL: 'postgres://u:p@h/d'}, name: 'app'}) as Record<string, unknown>
+
+    expect(result.config_vars).toBe('[REDACTED]')
+    expect(result.name).toBe('app')
+  })
+
+  it.each([
+    'assertion',
+    'x-assertion',
+    'samlResponse',
+    'SAMLResponse',
+    'saml_assertion',
+    'credential',
+    'x-credential',
+    'git_credentials',
+    'nonce',
+    'x-nonce',
+    'otp',
+    'x-otp',
+    'second_factor',
+    'secondfactor',
+    'Heroku-Two-Factor-Code',
+    'session',
+    'x-session-id',
+    'sessionId',
+    'signature',
+    'x-api-signature',
+    'sso',
+    'x-addon-sso',
+    'auth',
+    'x-auth',
+    'x-auth-email',
+    'authenticated',
+    'key',
+    'x-access-key',
+    'cache_key',
+  ])('still redacts the key shape %s', async key => {
+    const result = await scrubForLog({[key]: 'sensitive-value'}) as Record<string, unknown>
+
+    expect(result[key]).toBe('[REDACTED]')
+  })
+
+  // The preset matches these words only as a key's last word; these keys have
+  // the word elsewhere, so only EXTRA_FIELDS' substring match redacts them.
+  it.each([
+    'assertionId',
+    'credential_store',
+    'credentials_file',
+    'nonce_value',
+    'otpSeed',
+    'saml_body',
+    'second_factor_hint',
+    'sessionCount',
+    'session_data',
+    'signature_version',
+    'sso_provider',
+  ])('redacts the key %s, which only contains a sensitive word', async key => {
+    const result = await scrubForLog({[key]: 'sensitive-value'}) as Record<string, unknown>
+
+    expect(result[key]).toBe('[REDACTED]')
+  })
+
+  it('leaves benign values alone', async () => {
+    const value = {
+      id: '0b9f5a43-3c3e-4a8c-9a3b-1c2d3e4f5a6b',
+      process: 'web.1',
+      sha: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3',
+      timestamp: 1_700_000_000,
+    }
+    const error = new Error('usage max_tokens=100 at 1700000000 on web.1 for 0b9f5a43-3c3e-4a8c-9a3b-1c2d3e4f5a6b (a94a8fe5ccb19ba61c4c0873d391e987982fbbd3)')
+
+    expect(await scrubForLog(value)).toEqual(value)
+    expect((await scrubForLog(error) as {message: string}).message).toBe(error.message)
+  })
+
+  it('applies credential patterns to a top-level string', async () => {
+    expect(await scrubForLog('Authorization: Bearer abc.def-123 ok')).toBe('Authorization: Bearer [REDACTED] ok')
+    expect(await scrubForLog('plain text')).toBe('plain text')
   })
 
   it('redacts a PEM private key body in a nested string value', async () => {
@@ -212,6 +307,22 @@ describe('scrubForLog', () => {
     expect(await scrubForLog(error)).toMatchObject({statusCode: 404})
   })
 
+  it('stops a long cause chain at the depth cap with a marker', async () => {
+    let error: Error & {cause?: unknown} = new Error('error 12')
+    for (let index = 11; index > 0; index--) error = new Error(`error ${index}`, {cause: error})
+
+    const result = await scrubForLog(error) as Record<string, unknown>
+
+    let node = result
+    for (let hop = 1; hop <= 8; hop++) {
+      expect(node.message).toBe(`error ${hop}`)
+      node = node.cause as Record<string, unknown>
+    }
+
+    expect(node.message).toBe('error 9')
+    expect(node.cause).toBe('[max cause depth exceeded]')
+  })
+
   it('caps cyclic cause recursion without crashing', async () => {
     const a = new Error('a') as Error & {cause?: unknown}
     const b = new Error('b') as Error & {cause?: unknown}
@@ -248,6 +359,40 @@ describe('scrubForLog', () => {
     }
 
     expect(await scrubForLog(hostile)).toBe('[unscrubbable]')
+  })
+
+  it('returns ordinary objects, so %O output has no "[Object: null prototype]" label', async () => {
+    const cause = new Error('inner')
+    const error = Object.assign(new Error('outer', {cause}), {body: {items: [{id: 1}], nested: {token: 'x'}}})
+
+    const results = await Promise.all([
+      scrubForLog(new Headers({Accept: 'application/json', Authorization: 'Bearer super-secret-token'})),
+      scrubForLog({list: [{a: 1}], nested: {deeper: {b: 2}}}),
+      scrubForLog(error),
+    ])
+
+    for (const result of results) {
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype)
+      expect(inspect(result, {depth: null})).not.toContain('null prototype')
+    }
+
+    const scrubbedError = results[2] as {body: {items: unknown[]; nested: unknown}; cause: unknown}
+    expect(Object.getPrototypeOf(scrubbedError.cause)).toBe(Object.prototype)
+    expect(Object.getPrototypeOf(scrubbedError.body.nested)).toBe(Object.prototype)
+    expect(Array.isArray(scrubbedError.body.items)).toBe(true)
+    expect(Object.getPrototypeOf(scrubbedError.body.items[0])).toBe(Object.prototype)
+  })
+
+  it('keeps a "__proto__" key an own property instead of setting the prototype', async () => {
+    const hostile = JSON.parse('{"__proto__": {"polluted": true}, "ok": 1}') as unknown
+
+    const result = await scrubForLog(hostile) as Record<string, unknown>
+
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype)
+    expect(Object.hasOwn(result, '__proto__')).toBe(true)
+    expect((result as {polluted?: unknown}).polluted).toBeUndefined()
+    expect(({} as {polluted?: unknown}).polluted).toBeUndefined()
+    expect(result.ok).toBe(1)
   })
 })
 
