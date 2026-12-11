@@ -181,7 +181,36 @@ async function scrubError(error: Error, loggedUrl: LoggedUrl, depth: number): Pr
  * `'[unscrubbable]'` rather than risking the raw value.
  */
 export async function scrubForLog(value: unknown, loggedUrl: LoggedUrl = 'full'): Promise<unknown> {
-  return scrubValue(value, loggedUrl, 0)
+  return toOrdinaryObjects(await scrubValue(value, loggedUrl, 0))
+}
+
+/**
+ * Copy the scrubber's null-prototype objects (its prototype-pollution guard)
+ * into ordinary objects, so `%O` doesn't print `[Object: null prototype]`.
+ * `Object.defineProperty` keeps a `__proto__` key an own property rather than
+ * setting the prototype, so the guard still holds. Arrays are walked; any
+ * other object is returned as-is.
+ */
+function toOrdinaryObjects(value: unknown, seen = new WeakMap<object, unknown>()): unknown {
+  if (value === null || typeof value !== 'object') return value
+  if (seen.has(value)) return seen.get(value)
+  if (Array.isArray(value)) {
+    const array: unknown[] = []
+    seen.set(value, array)
+    for (const item of value) array.push(toOrdinaryObjects(item, seen))
+    return array
+  }
+
+  if (Object.getPrototypeOf(value) !== null) return value
+  const object: Record<string, unknown> = {}
+  seen.set(value, object)
+  for (const [key, item] of Object.entries(value)) {
+    Object.defineProperty(object, key, {
+      configurable: true, enumerable: true, value: toOrdinaryObjects(item, seen), writable: true,
+    })
+  }
+
+  return object
 }
 
 async function scrubValue(value: unknown, loggedUrl: LoggedUrl, depth: number): Promise<unknown> {

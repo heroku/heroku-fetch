@@ -1,3 +1,4 @@
+import {inspect} from 'node:util'
 import {
   describe, expect, it, vi,
 } from 'vitest'
@@ -324,6 +325,40 @@ describe('scrubForLog', () => {
     }
 
     expect(await scrubForLog(hostile)).toBe('[unscrubbable]')
+  })
+
+  it('returns ordinary objects, so %O output has no "[Object: null prototype]" label', async () => {
+    const cause = new Error('inner')
+    const error = Object.assign(new Error('outer', {cause}), {body: {items: [{id: 1}], nested: {token: 'x'}}})
+
+    const results = await Promise.all([
+      scrubForLog(new Headers({Accept: 'application/json', Authorization: 'Bearer super-secret-token'})),
+      scrubForLog({list: [{a: 1}], nested: {deeper: {b: 2}}}),
+      scrubForLog(error),
+    ])
+
+    for (const result of results) {
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype)
+      expect(inspect(result, {depth: null})).not.toContain('null prototype')
+    }
+
+    const scrubbedError = results[2] as {body: {items: unknown[]; nested: unknown}; cause: unknown}
+    expect(Object.getPrototypeOf(scrubbedError.cause)).toBe(Object.prototype)
+    expect(Object.getPrototypeOf(scrubbedError.body.nested)).toBe(Object.prototype)
+    expect(Array.isArray(scrubbedError.body.items)).toBe(true)
+    expect(Object.getPrototypeOf(scrubbedError.body.items[0])).toBe(Object.prototype)
+  })
+
+  it('keeps a "__proto__" key an own property instead of setting the prototype', async () => {
+    const hostile = JSON.parse('{"__proto__": {"polluted": true}, "ok": 1}') as unknown
+
+    const result = await scrubForLog(hostile) as Record<string, unknown>
+
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype)
+    expect(Object.hasOwn(result, '__proto__')).toBe(true)
+    expect((result as {polluted?: unknown}).polluted).toBeUndefined()
+    expect(({} as {polluted?: unknown}).polluted).toBeUndefined()
+    expect(result.ok).toBe(1)
   })
 })
 
