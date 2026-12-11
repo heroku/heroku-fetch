@@ -72,6 +72,82 @@ describe('scrubForLog', () => {
     ].join('\n'))
   })
 
+  it('redacts a JWT, a Cookie header and a ?password= value in an Error message', async () => {
+    const jwt = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'c2lnbmF0dXJlMTIzNDU2'].join('.')
+    const error = new Error(`jwt ${jwt}\nCookie: sid=abc123; theme=dark\nGET /x?password=hunter2&ok=1`)
+
+    const {message} = await scrubForLog(error) as {message: string}
+
+    expect(message).not.toContain(jwt)
+    expect(message).not.toContain('abc123')
+    expect(message).not.toContain('hunter2')
+    expect(message).toContain('Cookie: [REDACTED]')
+    expect(message).toContain('?password=[REDACTED]&ok=1')
+  })
+
+  it('redacts a config_vars key', async () => {
+    const result = await scrubForLog({config_vars: {DATABASE_URL: 'postgres://u:p@h/d'}, name: 'app'}) as Record<string, unknown>
+
+    expect(result.config_vars).toBe('[REDACTED]')
+    expect(result.name).toBe('app')
+  })
+
+  it.each([
+    'assertion',
+    'x-assertion',
+    'samlResponse',
+    'SAMLResponse',
+    'saml_assertion',
+    'credential',
+    'x-credential',
+    'git_credentials',
+    'nonce',
+    'x-nonce',
+    'otp',
+    'x-otp',
+    'second_factor',
+    'secondfactor',
+    'Heroku-Two-Factor-Code',
+    'session',
+    'x-session-id',
+    'sessionId',
+    'signature',
+    'x-api-signature',
+    'sso',
+    'x-addon-sso',
+    'auth',
+    'x-auth',
+    'x-auth-email',
+    'authenticated',
+    'key',
+    'x-access-key',
+    'cache_key',
+  ])('still redacts the key shape %s', async key => {
+    const result = await scrubForLog({[key]: 'sensitive-value'}) as Record<string, unknown>
+
+    expect(result[key]).toBe('[REDACTED]')
+  })
+
+  it('leaves benign values alone', async () => {
+    const value = {
+      credential_store: 'keychain',
+      id: '0b9f5a43-3c3e-4a8c-9a3b-1c2d3e4f5a6b',
+      process: 'web.1',
+      sessionCount: 3,
+      sha: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3',
+      timestamp: 1_700_000_000,
+    }
+    const error = new Error('usage max_tokens=100 at 1700000000 on web.1 for 0b9f5a43-3c3e-4a8c-9a3b-1c2d3e4f5a6b (a94a8fe5ccb19ba61c4c0873d391e987982fbbd3)')
+
+    expect(await scrubForLog(value)).toEqual(value)
+    expect((await scrubForLog(error) as {message: string}).message).toBe(error.message)
+  })
+
+  it('applies credential patterns to a top-level string', async () => {
+    expect(await scrubForLog('Authorization: Bearer abc.def-123 ok')).toBe('Authorization: Bearer [REDACTED] ok')
+    expect(await scrubForLog('plain text')).toBe('plain text')
+  })
+
   it('redacts a PEM private key body in a nested string value', async () => {
     const result = await scrubForLog({
       detail: '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----',

@@ -13,24 +13,16 @@ const REPLACEMENT = '[REDACTED]'
 /**
  * Extra sensitive keys the preset doesn't cover, matched case-insensitively as
  * substrings, so `key` also covers `X-Access-Key` and `auth` covers `X-Auth`.
- * Together with the preset they cover the names {@link redactUrl} redacts in a
- * query string. `code` is deliberately excluded so it doesn't also redact
+ * The preset matches a key by its last word, so it already covers assertion,
+ * credential, nonce, otp, saml, second-factor, session, signature and sso
+ * names. It leaves out `key` (it would match `public_key`) and matches `auth`
+ * only as a last word, so both stay here: this output only appears under
+ * DEBUG, so over-redacting `author` or `cache_key` costs little. Together with
+ * the preset they cover the names {@link redactUrl} redacts in a query string.
+ * `code` is deliberately excluded so it doesn't also redact
  * `statusCode`/`errorCode` in logged error objects.
  */
-const EXTRA_FIELDS: readonly string[] = [
-  'assertion',
-  'auth',
-  'credential',
-  'key',
-  'nonce',
-  'otp',
-  'saml',
-  'second_factor',
-  'secondfactor',
-  'session',
-  'signature',
-  'sso',
-]
+const EXTRA_FIELDS: readonly string[] = ['auth', 'key']
 
 /** Cap on `error.cause` recursion depth; guards against cyclic chains. */
 const MAX_CAUSE_DEPTH = 8
@@ -78,7 +70,8 @@ function headersToObject(headers: Headers): Record<string, string> {
  * Clear credentials embedded in a URL (userinfo and sensitive query values),
  * keeping host/path. Returns the input unchanged if it isn't a string or a
  * parseable absolute URL. Use this for any URL written to a log line: the
- * Scrubber's patterns don't apply to a top-level string.
+ * CREDENTIAL_PATTERNS don't cover every credential-like query name (`code`,
+ * `key`, `sso`), and the path-credential `origin` mode lives here.
  */
 export function redactUrl<T>(url: T): T
 export function redactUrl(url: unknown): unknown {
@@ -181,9 +174,9 @@ async function scrubError(error: Error, loggedUrl: LoggedUrl, depth: number): Pr
 
 /**
  * Scrub a value for debug logging. Handles `Error`, `Headers`, plain objects,
- * and primitives (passed through unchanged — a top-level string is not
- * pattern-scrubbed; `CREDENTIAL_PATTERNS` only apply to strings nested inside
- * a scrubbed object/Error). URLs on a logged error's request and response, and
+ * and primitives (passed through unchanged, except a top-level string, which has
+ * `CREDENTIAL_PATTERNS` applied but no field names, and no URL handling: use
+ * {@link redactUrl} for a URL). URLs on a logged error's request and response, and
  * in its message, are shown as `loggedUrl`. Fail-closed: any failure returns
  * `'[unscrubbable]'` rather than risking the raw value.
  */
@@ -202,6 +195,11 @@ async function scrubValue(value: unknown, loggedUrl: LoggedUrl, depth: number): 
     if (value !== null && typeof value === 'object') {
       const scrubber = await getScrubber()
       return scrubber.scrub(value).data
+    }
+
+    if (typeof value === 'string') {
+      const scrubber = await getScrubber()
+      return scrubber.scrub({value}).data.value
     }
 
     return value

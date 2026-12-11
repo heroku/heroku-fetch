@@ -422,8 +422,11 @@ finish.
 
 **Debug logging** uses [`debug`](https://github.com/debug-js/debug). Logged
 values are scrubbed first: headers and fields whose names suggest a credential
-(`Authorization`, `*token*`, `*key*`, `*session*`, and similar), and values
-shaped like a Heroku token or a Bearer or Basic credential. Scrubbing goes by
+(`Authorization`, `*token*`, `*key*`, `*auth*`, `*session*`, `*signature*`, and
+similar), and credentials in strings, including error messages and a logged
+string on its own: Heroku and third-party tokens, JWTs, `Authorization`,
+`Cookie` and `Set-Cookie` header values, Bearer or Basic credentials, passwords
+in URLs, and secret query parameters such as `?password=`. Scrubbing goes by
 names and patterns, so a secret under an unrecognizable name isn't caught.
 
 URLs keep their path, with userinfo and credential-like query values removed.
