@@ -190,6 +190,12 @@ async function scrubError(error: Error, loggedUrl: LoggedUrl, depth: number): Pr
  * {@link redactUrl} for a URL). URLs on a logged error's request and response, and
  * in its message, are shown as `loggedUrl`. Fail-closed: any failure returns
  * `'[unscrubbable]'` rather than risking the raw value.
+ *
+ * Strings are scanned in full, with no size limit, at up to about 150 ms per MB.
+ * That is acceptable because this is for DEBUG output only: call it through
+ * {@link logScrubbed} or {@link logScrubbedFor}, which do nothing unless the
+ * namespace is enabled, and don't call it on a hot path. No caller in this
+ * package logs a bare string today, and the package doesn't export this function.
  */
 export async function scrubForLog(value: unknown, loggedUrl: LoggedUrl = 'full'): Promise<unknown> {
   try {
@@ -204,8 +210,12 @@ export async function scrubForLog(value: unknown, loggedUrl: LoggedUrl = 'full')
  * into ordinary objects, so `%O` doesn't print `[Object: null prototype]`.
  * `Object.defineProperty` keeps a `__proto__` key an own property rather than
  * setting the prototype, so the guard still holds. Arrays are walked; any
- * other object is returned as-is. The scrubber's output has no cycles (it
- * replaces them with a marker), so this needs no cycle tracking.
+ * other object is returned as-is, without descending into it. That is enough
+ * because the scrubber builds every object level of its output with a null
+ * prototype (and returns a marker string past its depth limit), so a
+ * null-prototype object never sits under an ordinary one. The scrubber's
+ * output has no cycles (it replaces them with a marker), so this needs no
+ * cycle tracking.
  *
  * TODO: remove once js-blanket returns ordinary objects.
  */
