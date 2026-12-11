@@ -11,18 +11,29 @@ import type {Scrubber as ScrubberType} from '@heroku/js-blanket/core/scrubber'
 const REPLACEMENT = '[REDACTED]'
 
 /**
- * Extra sensitive keys the preset doesn't cover, matched case-insensitively as
- * substrings, so `key` also covers `X-Access-Key` and `auth` covers `X-Auth`.
- * The preset matches a key by its last word, so it already covers assertion,
- * credential, nonce, otp, saml, second-factor, session, signature and sso
- * names. It leaves out `key` (it would match `public_key`) and matches `auth`
- * only as a last word, so both stay here: this output only appears under
- * DEBUG, so over-redacting `author` or `cache_key` costs little. Together with
- * the preset they cover the names {@link redactUrl} redacts in a query string.
- * `code` is deliberately excluded so it doesn't also redact
- * `statusCode`/`errorCode` in logged error objects.
+ * Extra sensitive keys, matched case-insensitively as substrings, so `key` also
+ * covers `X-Access-Key` and `auth` covers `X-Auth`. The preset matches most of
+ * these names only as a key's last word (`session_id`, not `session_data`), and
+ * leaves out `key` (it would match `public_key`). This output only appears
+ * under DEBUG, so over-redacting `author`, `cache_key` or `sessionCount` costs
+ * little. Together with the preset they cover the names {@link redactUrl}
+ * redacts in a query string. `code` is deliberately excluded so it doesn't also
+ * redact `statusCode`/`errorCode` in logged error objects.
  */
-const EXTRA_FIELDS: readonly string[] = ['auth', 'key']
+const EXTRA_FIELDS: readonly string[] = [
+  'assertion',
+  'auth',
+  'credential',
+  'key',
+  'nonce',
+  'otp',
+  'saml',
+  'second_factor',
+  'secondfactor',
+  'session',
+  'signature',
+  'sso',
+]
 
 /** Cap on `error.cause` recursion depth; guards against cyclic chains. */
 const MAX_CAUSE_DEPTH = 8
@@ -181,7 +192,11 @@ async function scrubError(error: Error, loggedUrl: LoggedUrl, depth: number): Pr
  * `'[unscrubbable]'` rather than risking the raw value.
  */
 export async function scrubForLog(value: unknown, loggedUrl: LoggedUrl = 'full'): Promise<unknown> {
-  return toOrdinaryObjects(await scrubValue(value, loggedUrl, 0))
+  try {
+    return toOrdinaryObjects(await scrubValue(value, loggedUrl, 0))
+  } catch {
+    return '[unscrubbable]'
+  }
 }
 
 /**
@@ -189,24 +204,19 @@ export async function scrubForLog(value: unknown, loggedUrl: LoggedUrl = 'full')
  * into ordinary objects, so `%O` doesn't print `[Object: null prototype]`.
  * `Object.defineProperty` keeps a `__proto__` key an own property rather than
  * setting the prototype, so the guard still holds. Arrays are walked; any
- * other object is returned as-is.
+ * other object is returned as-is. The scrubber's output has no cycles (it
+ * replaces them with a marker), so this needs no cycle tracking.
+ *
+ * TODO: remove once js-blanket returns ordinary objects.
  */
-function toOrdinaryObjects(value: unknown, seen = new WeakMap<object, unknown>()): unknown {
+function toOrdinaryObjects(value: unknown): unknown {
   if (value === null || typeof value !== 'object') return value
-  if (seen.has(value)) return seen.get(value)
-  if (Array.isArray(value)) {
-    const array: unknown[] = []
-    seen.set(value, array)
-    for (const item of value) array.push(toOrdinaryObjects(item, seen))
-    return array
-  }
-
+  if (Array.isArray(value)) return value.map(item => toOrdinaryObjects(item))
   if (Object.getPrototypeOf(value) !== null) return value
   const object: Record<string, unknown> = {}
-  seen.set(value, object)
   for (const [key, item] of Object.entries(value)) {
     Object.defineProperty(object, key, {
-      configurable: true, enumerable: true, value: toOrdinaryObjects(item, seen), writable: true,
+      configurable: true, enumerable: true, value: toOrdinaryObjects(item), writable: true,
     })
   }
 

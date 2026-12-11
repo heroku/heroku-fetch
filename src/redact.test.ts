@@ -129,12 +129,30 @@ describe('scrubForLog', () => {
     expect(result[key]).toBe('[REDACTED]')
   })
 
+  // The preset matches these words only as a key's last word; these keys have
+  // the word elsewhere, so only EXTRA_FIELDS' substring match redacts them.
+  it.each([
+    'assertionId',
+    'credential_store',
+    'credentials_file',
+    'nonce_value',
+    'otpSeed',
+    'saml_body',
+    'second_factor_hint',
+    'sessionCount',
+    'session_data',
+    'signature_version',
+    'sso_provider',
+  ])('redacts the key %s, which only contains a sensitive word', async key => {
+    const result = await scrubForLog({[key]: 'sensitive-value'}) as Record<string, unknown>
+
+    expect(result[key]).toBe('[REDACTED]')
+  })
+
   it('leaves benign values alone', async () => {
     const value = {
-      credential_store: 'keychain',
       id: '0b9f5a43-3c3e-4a8c-9a3b-1c2d3e4f5a6b',
       process: 'web.1',
-      sessionCount: 3,
       sha: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3',
       timestamp: 1_700_000_000,
     }
@@ -287,6 +305,22 @@ describe('scrubForLog', () => {
     const error = Object.assign(new Error('failed'), {statusCode: 404})
 
     expect(await scrubForLog(error)).toMatchObject({statusCode: 404})
+  })
+
+  it('stops a long cause chain at the depth cap with a marker', async () => {
+    let error: Error & {cause?: unknown} = new Error('error 12')
+    for (let index = 11; index > 0; index--) error = new Error(`error ${index}`, {cause: error})
+
+    const result = await scrubForLog(error) as Record<string, unknown>
+
+    let node = result
+    for (let hop = 1; hop <= 8; hop++) {
+      expect(node.message).toBe(`error ${hop}`)
+      node = node.cause as Record<string, unknown>
+    }
+
+    expect(node.message).toBe('error 9')
+    expect(node.cause).toBe('[max cause depth exceeded]')
   })
 
   it('caps cyclic cause recursion without crashing', async () => {
