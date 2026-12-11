@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.3](https://github.com/heroku/heroku-fetch/compare/heroku-fetch-v0.5.2...heroku-fetch-v0.5.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* adopt js-blanket 1.5.0 for debug-log redaction ([#129](https://github.com/heroku/heroku-fetch/issues/129)) ([3647e4b](https://github.com/heroku/heroku-fetch/commit/3647e4b7e17c7161823e2abaf9846738b532bde2))
+
 ## [0.5.2](https://github.com/heroku/heroku-fetch/compare/heroku-fetch-v0.5.1...heroku-fetch-v0.5.2) (2026-12-04)
 
 
