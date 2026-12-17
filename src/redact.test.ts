@@ -150,9 +150,12 @@ describe('scrubForLog', () => {
     'credential_store',
     'credentials_file',
     'key',
+    'max_tokens',
+    'next_page_token',
     'sessionCount',
     'signature_version',
     'statusCode',
+    'token_url',
   ])('keeps the key %s', async key => {
     const result = await scrubForLog({[key]: 'value'}) as Record<string, unknown>
 

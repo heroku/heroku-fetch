@@ -59,13 +59,14 @@ let scrubbersPromise: Promise<Record<LoggedUrl, ScrubberType>> | undefined
 async function getScrubber(loggedUrl: LoggedUrl): Promise<ScrubberType> {
   if (!scrubbersPromise) {
     scrubbersPromise = (async () => {
-      const [{Scrubber}, {HEROKU_FIELDS, isSensitiveName}, {CREDENTIAL_PATTERNS, URL_RULE}] = await Promise.all([
+      const [{Scrubber}, {isSensitiveName}, {CREDENTIAL_PATTERNS, URL_RULE}] = await Promise.all([
         import('@heroku/js-blanket/core/scrubber'),
         import('@heroku/js-blanket/core/presets'),
         import('@heroku/js-blanket/core/patterns'),
       ])
       // Fields are redacted by name, matched by word, so `x-api-signature` and
-      // `session_data` are redacted while `statusCode` and `cache_key` aren't.
+      // `session_data` are redacted while `statusCode`, `cache_key` and
+      // `max_tokens` aren't.
       // Every string reached, including an Error's message and stack, has its
       // URLs' credentials and secret parameters redacted, then Heroku API
       // tokens, Authorization values, Bearer/Basic credentials and PEM private
@@ -76,7 +77,7 @@ async function getScrubber(loggedUrl: LoggedUrl): Promise<ScrubberType> {
       const config = (patterns: (RegExp | TextRule)[]) => new Scrubber({
         errors: true,
         fetchObjects: true,
-        fields: [...HEROKU_FIELDS, isSensitiveName],
+        fields: [isSensitiveName],
         maxErrorDepth: MAX_ERROR_DEPTH,
         patterns,
         plainObjects: true,
