@@ -25,20 +25,30 @@ export type LoggedUrl = 'full' | 'origin'
 
 /**
  * An absolute URL: its scheme and authority, then its path, query and
- * fragment. A `file:///` URL in a stack frame has no authority, so it doesn't
- * match.
+ * fragment, which end at whitespace, a quote or angle bracket, or a comma that
+ * starts another URL. A `file:///` URL in a stack frame has no authority, so
+ * it doesn't match.
  */
-const ABSOLUTE_URL = /\b([a-z][\d+.a-z-]{0,31}:\/\/[^\s/?#"'`<>]{1,512})([/?#][^\s"'`<>]*)/gi
+const ABSOLUTE_URL = /\b([a-z][\d+.a-z-]{0,31}:\/\/[^\s/?#"'`<>]+)([/?#](?:(?!,[a-z][\d+.a-z-]{0,31}:\/\/)[^\s"'`<>])*)/gi
+
+/** Punctuation after a URL in prose, as in `(see https://h.com/a).` */
+const TRAILING_PUNCTUATION = /[!),.:;?\]]+$/
 
 /**
- * For `origin` logging: replaces everything after the host of each absolute
- * URL in the text, keeping a bare `/`. It runs before URL_RULE and
- * CREDENTIAL_PATTERNS, which then redact any userinfo.
+ * For `origin` logging: replaces the path, query and fragment of each absolute
+ * URL in the text, keeping the `/`, `?` or `#` that starts them and any
+ * punctuation after the URL. A URL with nothing after its host but a `/` is
+ * kept. It runs before URL_RULE and CREDENTIAL_PATTERNS, which then redact
+ * any userinfo.
  */
 const URL_PATH_RULE: TextRule = Object.freeze({
   apply: (text: string, replace: (secret: string) => string) => text.replaceAll(
     ABSOLUTE_URL,
-    (url: string, origin: string, rest: string) => (rest === '/' ? url : `${origin}/${replace(rest)}`),
+    (url: string, origin: string, rest: string) => {
+      const after = TRAILING_PUNCTUATION.exec(rest)?.[0] ?? ''
+      const path = rest.slice(0, rest.length - after.length)
+      return path.length <= 1 ? url : `${origin}${path[0]}${replace(path.slice(1))}${after}`
+    },
   ),
   name: 'url-path',
 })

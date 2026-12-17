@@ -1,6 +1,6 @@
 import {inspect} from 'node:util'
 import {
-  describe, expect, it, vi,
+  afterEach, describe, expect, it, vi,
 } from 'vitest'
 
 import {
@@ -311,6 +311,73 @@ describe('scrubForLog', () => {
     })
   })
 
+  it('redacts a JWT, connection URLs under any spelling, and a passphrase', async () => {
+    const result = await scrubForLog({
+      app: 'my-app',
+      'database-url': 'u',
+      databaseUrl: 'u',
+      jwt: 'j',
+      passphrase: 'p',
+    })
+
+    expect(result).toEqual({
+      app: 'my-app',
+      'database-url': '[REDACTED]',
+      databaseUrl: '[REDACTED]',
+      jwt: '[REDACTED]',
+      passphrase: '[REDACTED]',
+    })
+  })
+
+  it('redacts session cookies, PKCE and OAuth verifiers, and an authkey', async () => {
+    const result = await scrubForLog({
+      authkey: 'a',
+      code_verifier: 'c',
+      JSESSIONID: 'j',
+      oauth_verifier: 'o',
+      PHPSESSID: 'p',
+      verifier: 'sha256',
+    })
+
+    expect(result).toEqual({
+      authkey: '[REDACTED]',
+      code_verifier: '[REDACTED]',
+      JSESSIONID: '[REDACTED]',
+      oauth_verifier: '[REDACTED]',
+      PHPSESSID: '[REDACTED]',
+      verifier: 'sha256',
+    })
+  })
+
+  it('keeps an email header, which names the account but isn\'t a credential', async () => {
+    const headers = new Headers({'X-Auth-Email': 'user@example.com', 'X-Auth-Token': 't'})
+
+    expect(await scrubForLog(headers)).toEqual({
+      'x-auth-email': 'user@example.com',
+      'x-auth-token': '[REDACTED]',
+    })
+  })
+
+  it('summarizes a Request as its method and URL, leaving out its headers', async () => {
+    const auth = ['Bearer', 'request-secret'].join(' ')
+    const request = new Request('https://api.heroku.com/apps?token=abc', {headers: {Authorization: auth}, method: 'POST'})
+
+    const result = await scrubForLog({request})
+
+    expect(result).toEqual({request: {method: 'POST', url: 'https://api.heroku.com/apps?token=[REDACTED]'}})
+    expect(JSON.stringify(result)).not.toContain('request-secret')
+  })
+
+  it('shows only the origin of URLs in an AggregateError\'s errors, for origin logging', async () => {
+    const url = 'https://logplex.example.com/sessions/session-secret'
+    const error = new AggregateError([new Error(`GET ${url} failed`)], 'all attempts failed')
+
+    const result = await scrubForLog(error, 'origin')
+
+    expect(JSON.stringify(result)).not.toContain('session-secret')
+    expect(result).toMatchObject({errors: [{message: 'GET https://logplex.example.com/[REDACTED] failed'}]})
+  })
+
   it('keeps an error\'s statusCode', async () => {
     const error = Object.assign(new Error('failed'), {statusCode: 404})
 
@@ -475,6 +542,18 @@ describe('URLs in a logged string', () => {
     expect(await scrubForLog('/apps?token=x&page=2')).toBe('/apps?token=[REDACTED]&page=2')
   })
 
+  it('redacts OAuth codes, keys, SSO tokens and passwords in a query, fragment or form body', async () => {
+    expect(await scrubForLog('/apps/x?code=1&key=2&sso=3&password=4&page=2'))
+      .toBe('/apps/x?code=[REDACTED]&key=[REDACTED]&sso=[REDACTED]&password=[REDACTED]&page=2')
+    expect(await scrubForLog('https://h.example.com/a#code=2&state=ok')).toBe('https://h.example.com/a#code=[REDACTED]&state=ok')
+    expect(await scrubForLog('grant=x&code=abc')).toBe('grant=x&code=[REDACTED]')
+  })
+
+  it('redacts session cookies and verifiers in a query', async () => {
+    expect(await scrubForLog('/cb?JSESSIONID=1&oauth_verifier=2&code_verifier=3&authkey=4&page=2'))
+      .toBe('/cb?JSESSIONID=[REDACTED]&oauth_verifier=[REDACTED]&code_verifier=[REDACTED]&authkey=[REDACTED]&page=2')
+  })
+
   it('keeps only the origin for origin logging', async () => {
     expect(await scrubForLog('GET https://logplex.heroku.com/sessions/01234567-89ab?srv=1325419200 failed', 'origin'))
       .toBe('GET https://logplex.heroku.com/[REDACTED] failed')
@@ -487,9 +566,58 @@ describe('URLs in a logged string', () => {
       .toBe('https://[REDACTED]@logplex.heroku.com/[REDACTED]')
   })
 
+  it('ends a URL at a comma that starts another URL, for origin logging', async () => {
+    expect(await scrubForLog('https://h.example.com/sessions/abc,https://h2.example.com/s/t', 'origin'))
+      .toBe('https://h.example.com/[REDACTED],https://h2.example.com/[REDACTED]')
+  })
+
+  it('redacts the whole path and query of a URL whose query has a comma, for origin logging', async () => {
+    expect(await scrubForLog('https://h.example.com/a?fields=x,y&page=2', 'origin')).toBe('https://h.example.com/[REDACTED]')
+  })
+
+  it('keeps punctuation after a URL in prose, for origin logging', async () => {
+    expect(await scrubForLog('(see https://h.example.com/sessions/abc). Then https://h.example.com/a/b, again', 'origin'))
+      .toBe('(see https://h.example.com/[REDACTED]). Then https://h.example.com/[REDACTED], again')
+  })
+
+  it('keeps the ? or # that starts a URL with no path, for origin logging', async () => {
+    expect(await scrubForLog('https://h.example.com?sso=1', 'origin')).toBe('https://h.example.com?[REDACTED]')
+    expect(await scrubForLog('https://h.example.com#state=1', 'origin')).toBe('https://h.example.com#[REDACTED]')
+  })
+
+  it('redacts the path of a URL with a long host, for origin logging', async () => {
+    const host = `${'a'.repeat(600)}.example.com`
+
+    expect(await scrubForLog(`https://${host}/sessions/abc`, 'origin')).toBe(`https://${host}/[REDACTED]`)
+  })
+
   it('keeps file URLs in a stack for origin logging', async () => {
     const stack = 'Error: x\n    at run (file:///app/node_modules/ky/distribution/index.js:12:3)'
 
     expect(await scrubForLog(stack, 'origin')).toBe(stack)
+  })
+})
+
+describe('loading js-blanket', () => {
+  const SCRUBBER = '@heroku/js-blanket/core/scrubber'
+
+  afterEach(() => {
+    vi.doUnmock(SCRUBBER)
+    vi.resetModules()
+  })
+
+  it('fails closed while js-blanket can\'t load, and loads it on a later call', async () => {
+    vi.resetModules()
+    let loads = 0
+    vi.doMock(SCRUBBER, async importOriginal => {
+      loads++
+      if (loads === 1) throw new Error('load failed')
+      return importOriginal()
+    })
+    const {scrubForLog: freshScrubForLog} = await import('./redact.js')
+
+    expect(await freshScrubForLog({token: 'x'})).toBe('[unscrubbable]')
+    expect(await freshScrubForLog({token: 'x'})).toEqual({token: '[REDACTED]'})
+    expect(loads).toBe(2)
   })
 })
