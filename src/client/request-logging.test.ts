@@ -84,12 +84,16 @@ describe('request logging (heroku:fetch:request)', () => {
     for (const url of urls) expect(url).toBe(`${baseUrl}/[REDACTED]`)
   })
 
-  it('logs only the origin of a custom client\'s base URL at setup', () => {
+  it('logs only the origin of a custom client\'s base URL at setup', async () => {
     const debugAuthSpy = vi.spyOn(debugLoggers, 'debugAuth').mockImplementation(() => true)
+    Object.assign(debugAuthSpy, {enabled: true})
 
     new HerokuApiClient({baseUrl: `${baseUrl}/sessions/session-secret`, service: 'custom'})
 
-    expect(debugAuthSpy).toHaveBeenCalledWith(expect.stringContaining('baseUrl'), 'custom', `${baseUrl}/[REDACTED]`)
+    // The line is written once the scrubber has loaded, after the constructor returns.
+    await vi.waitFor(() => {
+      expect(debugAuthSpy).toHaveBeenCalledWith(expect.stringContaining('baseUrl'), 'custom', `${baseUrl}/[REDACTED]`)
+    })
   })
 
   it('keeps the path for a named service', async () => {

@@ -20,7 +20,7 @@ import type {
 
 import {debugAuth} from '../debug-loggers.js'
 import {AuthenticationError} from '../errors.js'
-import {type LoggedUrl, redactUrlForLog} from '../redact.js'
+import {type LoggedUrl, logScrubbedFor} from '../redact.js'
 import {
   create2FAAfterHook,
   createBeforeRequestHook,
@@ -127,6 +127,9 @@ export class HerokuApiClient {
   // set of warnings already surfaced, so dedupe spans a multi-request session
   // but resets per client and parallel clients stay isolated.
   private readonly requestIds = new RequestIdStore()
+  // The setup log line, which is written once the scrubber has loaded. The
+  // first request waits for it, so it comes before the request's log lines.
+  private readonly setupLogged: Promise<void>
   private readonly shownWarnings = new Set<string>()
   private tokenProvider?: TokenProvider
 
@@ -155,7 +158,9 @@ export class HerokuApiClient {
     // A `custom` client calls URLs such as a log session's, whose path can be
     // the credential, so its log lines show only the origin.
     const loggedUrl: LoggedUrl = this.options.service === 'custom' ? 'origin' : 'full'
-    debugAuth('Initializing client for service: %s, baseUrl: %s', this.options.service, redactUrlForLog(baseUrl, loggedUrl))
+    // A failure to log mustn't fail the client.
+    this.setupLogged = logScrubbedFor(loggedUrl, debugAuth, 'Initializing client for service: %s, baseUrl: %s', this.options.service, baseUrl)
+      .catch(() => {})
 
     // Stash the ky options; the actual ky instance is built lazily so
     // we can await getDefaultFetch() (Node loads undici dynamically for
@@ -330,6 +335,7 @@ export class HerokuApiClient {
   private async getClient(): Promise<KyInstance> {
     if (!this.clientPromise) {
       this.clientPromise = (async () => {
+        await this.setupLogged
         const fetch = await getDefaultFetch()
         return ky.create({...this.kyOptions, fetch})
       })()

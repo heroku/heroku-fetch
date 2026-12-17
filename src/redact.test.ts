@@ -4,7 +4,7 @@ import {
 } from 'vitest'
 
 import {
-  logScrubbed, logScrubbedFor, redactUrl, redactUrlPath, scrubForLog,
+  logScrubbed, logScrubbedFor, scrubForLog,
 } from './redact.js'
 
 function makeLogger(enabled: boolean) {
@@ -118,35 +118,45 @@ describe('scrubForLog', () => {
     'x-addon-sso',
     'auth',
     'x-auth',
-    'x-auth-email',
-    'authenticated',
-    'key',
     'x-access-key',
-    'cache_key',
   ])('still redacts the key shape %s', async key => {
     const result = await scrubForLog({[key]: 'sensitive-value'}) as Record<string, unknown>
 
     expect(result[key]).toBe('[REDACTED]')
   })
 
-  // The preset matches these words only as a key's last word; these keys have
-  // the word elsewhere, so only EXTRA_FIELDS' substring match redacts them.
+  // These keys have the sensitive word before another word, which still makes
+  // the name sensitive.
   it.each([
-    'assertionId',
-    'credential_store',
-    'credentials_file',
     'nonce_value',
     'otpSeed',
     'saml_body',
     'second_factor_hint',
-    'sessionCount',
     'session_data',
-    'signature_version',
     'sso_provider',
-  ])('redacts the key %s, which only contains a sensitive word', async key => {
+  ])('redacts the key %s, which has a sensitive word before another', async key => {
     const result = await scrubForLog({[key]: 'sensitive-value'}) as Record<string, unknown>
 
     expect(result[key]).toBe('[REDACTED]')
+  })
+
+  // Names are matched by word, so a sensitive word inside another word, or
+  // followed by a word that makes it something else, doesn't redact the value.
+  it.each([
+    'assertionId',
+    'author',
+    'authenticated',
+    'cache_key',
+    'credential_store',
+    'credentials_file',
+    'key',
+    'sessionCount',
+    'signature_version',
+    'statusCode',
+  ])('keeps the key %s', async key => {
+    const result = await scrubForLog({[key]: 'value'}) as Record<string, unknown>
+
+    expect(result[key]).toBe('value')
   })
 
   it('leaves benign values alone', async () => {
@@ -320,10 +330,10 @@ describe('scrubForLog', () => {
     }
 
     expect(node.message).toBe('error 9')
-    expect(node.cause).toBe('[max cause depth exceeded]')
+    expect(node.cause).toBe('[MAX_DEPTH_EXCEEDED]')
   })
 
-  it('caps cyclic cause recursion without crashing', async () => {
+  it('marks a cyclic cause chain without crashing', async () => {
     const a = new Error('a') as Error & {cause?: unknown}
     const b = new Error('b') as Error & {cause?: unknown}
     a.cause = b
@@ -331,8 +341,8 @@ describe('scrubForLog', () => {
 
     const result = await scrubForLog(a) as Record<string, unknown>
 
-    // Walk the scrubbed cause chain; it must terminate at the sentinel rather
-    // than recurse forever.
+    // Walk the scrubbed cause chain; it must end at the marker rather than
+    // recurse forever.
     let node: Record<string, unknown> | undefined = result
     let hops = 0
     while (node && typeof node.cause === 'object') {
@@ -341,7 +351,8 @@ describe('scrubForLog', () => {
       expect(hops).toBeLessThan(50)
     }
 
-    expect(node?.cause).toBe('[max cause depth exceeded]')
+    expect(node?.message).toBe('b')
+    expect(node?.cause).toBe('[Circular Reference]')
   })
 
   it('passes primitives through untouched', async () => {
@@ -352,13 +363,21 @@ describe('scrubForLog', () => {
   })
 
   it('fails closed to "[unscrubbable]" when scrubbing throws', async () => {
+    const {proxy, revoke} = Proxy.revocable({secret: 'x'}, {})
+    revoke()
+
+    expect(await scrubForLog(proxy)).toBe('[unscrubbable]')
+  })
+
+  it('leaves out a property whose getter throws', async () => {
     const hostile = {
+      ok: 1,
       get secret() {
         throw new Error('cannot read')
       },
     }
 
-    expect(await scrubForLog(hostile)).toBe('[unscrubbable]')
+    expect(await scrubForLog(hostile)).toEqual({ok: 1})
   })
 
   it('returns ordinary objects, so %O output has no "[Object: null prototype]" label', async () => {
@@ -442,29 +461,35 @@ describe('logScrubbedFor', () => {
   })
 })
 
-describe('redactUrl', () => {
-  it('redacts userinfo and sensitive query values, keeping the rest readable', () => {
-    expect(redactUrl('https://user:pass@logs.heroku.com/sessions/abc?srv=1&token=s3cret&page=2'))
-      .toBe('https://[REDACTED]:[REDACTED]@logs.heroku.com/sessions/abc?srv=1&token=[REDACTED]&page=2')
+describe('URLs in a logged string', () => {
+  it('redacts userinfo and sensitive query values, keeping the rest readable', async () => {
+    expect(await scrubForLog('https://user:pass@logs.heroku.com/sessions/abc?srv=1&token=s3cret&page=2'))
+      .toBe('https://[REDACTED]@logs.heroku.com/sessions/abc?srv=1&token=[REDACTED]&page=2')
   })
 
-  it('leaves a URL without credentials unchanged', () => {
-    expect(redactUrl('https://api.heroku.com/apps?page=2')).toBe('https://api.heroku.com/apps?page=2')
+  it('leaves a URL without credentials unchanged', async () => {
+    expect(await scrubForLog('https://api.heroku.com/apps?page=2')).toBe('https://api.heroku.com/apps?page=2')
   })
 
-  it('passes through values it cannot parse', () => {
-    expect(redactUrl('/apps?token=x')).toBe('/apps?token=x')
-    expect(redactUrl(null)).toBeNull()
-  })
-})
-
-describe('redactUrlPath', () => {
-  it('keeps only the origin', () => {
-    expect(redactUrlPath('https://logplex.heroku.com/sessions/01234567-89ab?srv=1325419200'))
-      .toBe('https://logplex.heroku.com/[REDACTED]')
+  it('redacts sensitive query values in a relative URL', async () => {
+    expect(await scrubForLog('/apps?token=x&page=2')).toBe('/apps?token=[REDACTED]&page=2')
   })
 
-  it('returns only the replacement for a value it cannot parse', () => {
-    expect(redactUrlPath('/sessions/abc')).toBe('[REDACTED]')
+  it('keeps only the origin for origin logging', async () => {
+    expect(await scrubForLog('GET https://logplex.heroku.com/sessions/01234567-89ab?srv=1325419200 failed', 'origin'))
+      .toBe('GET https://logplex.heroku.com/[REDACTED] failed')
+  })
+
+  it('keeps a URL with no path, and redacts userinfo, for origin logging', async () => {
+    expect(await scrubForLog('https://logplex.heroku.com and https://logplex.heroku.com/', 'origin'))
+      .toBe('https://logplex.heroku.com and https://logplex.heroku.com/')
+    expect(await scrubForLog('https://user:pass@logplex.heroku.com/sessions/abc', 'origin'))
+      .toBe('https://[REDACTED]@logplex.heroku.com/[REDACTED]')
+  })
+
+  it('keeps file URLs in a stack for origin logging', async () => {
+    const stack = 'Error: x\n    at run (file:///app/node_modules/ky/distribution/index.js:12:3)'
+
+    expect(await scrubForLog(stack, 'origin')).toBe(stack)
   })
 })
