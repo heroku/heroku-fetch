@@ -14,13 +14,14 @@ import {
   RateLimitError,
   TwoFactorRequiredError,
 } from '../errors.js'
-import {logScrubbed} from '../redact.js'
+import {type LoggedUrl, logScrubbedFor} from '../redact.js'
 
 /**
  * Parse and handle an error response from the API
- * Throws appropriate typed error based on status code
+ * Throws appropriate typed error based on status code. URLs in the logged
+ * error body are shown as `loggedUrl`.
  */
-export async function handleErrorResponse(response: Response): Promise<never> {
+export async function handleErrorResponse(response: Response, loggedUrl: LoggedUrl = 'full'): Promise<never> {
   let errorBody: HerokuErrorResponse | undefined
 
   try {
@@ -32,7 +33,7 @@ export async function handleErrorResponse(response: Response): Promise<never> {
     // Failed to parse error body, continue without it
   }
 
-  await logScrubbed(debugError, 'Error response: %d %O', response.status, errorBody)
+  await logScrubbedFor(loggedUrl, debugError, 'Error response: %d %O', response.status, errorBody)
 
   // Check for 2FA error (can be 403 or 412)
   if (
