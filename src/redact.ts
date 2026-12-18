@@ -23,13 +23,27 @@ const MAX_ERROR_DEPTH = 8
  */
 export type LoggedUrl = 'full' | 'origin'
 
+/** A URL's scheme and authority. */
+const ORIGIN = String.raw`[a-z][\d+.a-z-]{0,31}:\/\/[^\s/?#"'\x60<>]+`
+
 /**
- * An absolute URL: its scheme and authority, then its path, query and
- * fragment, which end at whitespace, a quote or angle bracket, or a comma that
- * starts another URL. A `file:///` URL in a stack frame has no authority, so
- * it doesn't match.
+ * A URL's path, query and fragment, which end at whitespace, a double quote,
+ * backtick or angle bracket, a comma that starts another URL, or any of
+ * `stopAt`.
  */
-const ABSOLUTE_URL = /\b([a-z][\d+.a-z-]{0,31}:\/\/[^\s/?#"'`<>]+)([/?#](?:(?!,[a-z][\d+.a-z-]{0,31}:\/\/)[^\s"'`<>])*)/gi
+const pathEndingAt = (stopAt: string) => String.raw`[/?#](?:(?!,[a-z][\d+.a-z-]{0,31}:\/\/)[^\s"\x60<>${stopAt}])*`
+
+/**
+ * An absolute URL: its origin, then its path, query and fragment. A URL right
+ * after a `'` ends at the next `'`, which closes the quote (`GET
+ * 'https://h.com/a' failed`). Any other URL can have a `'` in its path, so the
+ * text after one isn't left out. A `file:///` URL in a stack frame has no
+ * authority, so it doesn't match.
+ */
+const ABSOLUTE_URL = new RegExp(
+  String.raw`(')\b(${ORIGIN})(${pathEndingAt("'")})|(?<!')\b(${ORIGIN})(${pathEndingAt('')})`,
+  'gi',
+)
 
 /** Punctuation after a URL in prose, as in `(see https://h.com/a).` */
 const TRAILING_PUNCTUATION = /[!),.:;?\]]+$/
@@ -44,10 +58,14 @@ const TRAILING_PUNCTUATION = /[!),.:;?\]]+$/
 const URL_PATH_RULE: TextRule = Object.freeze({
   apply: (text: string, replace: (secret: string) => string) => text.replaceAll(
     ABSOLUTE_URL,
-    (url: string, origin: string, rest: string) => {
+    (url: string, ...groups: (string | undefined)[]) => {
+      // The quoted branch's groups, or the unquoted branch's.
+      const [quote = '', quotedOrigin, quotedRest, bareOrigin, bareRest] = groups
+      const origin = quotedOrigin ?? bareOrigin ?? ''
+      const rest = quotedRest ?? bareRest ?? ''
       const after = TRAILING_PUNCTUATION.exec(rest)?.[0] ?? ''
       const path = rest.slice(0, rest.length - after.length)
-      return path.length <= 1 ? url : `${origin}${path[0]}${replace(path.slice(1))}${after}`
+      return path.length <= 1 ? url : `${quote}${origin}${path[0]}${replace(path.slice(1))}${after}`
     },
   ),
   name: 'url-path',

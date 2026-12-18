@@ -485,6 +485,76 @@ describe('scrubForLog', () => {
   })
 })
 
+describe('what must stay redacted, whichever js-blanket 1.x is installed', () => {
+  // heroku-fetch takes its redaction policy from js-blanket. These cases pin
+  // the minimum, so a js-blanket update that stops redacting one fails here.
+  const secret = 'Sup3rSecretValue123'
+
+  it('redacts credential headers', async () => {
+    const names = [
+      'authorization',
+      'cookie',
+      'heroku-two-factor-code',
+      'proxy-authorization',
+      'set-cookie',
+      'x-addon-sso',
+      'x-api-key',
+      'x-auth-token',
+    ]
+    const scrubbed = await scrubForLog(new Headers(names.map(name => [name, secret])))
+    expect(scrubbed).toEqual(Object.fromEntries(names.map(name => [name, '[REDACTED]'])))
+  })
+
+  it('redacts credential fields in objects', async () => {
+    const names = [
+      'access_token',
+      'api_key',
+      'apiKey',
+      'client_secret',
+      'config_vars',
+      'DATABASE_URL',
+      'password',
+      'private_key',
+      'refresh_token',
+      'secret',
+      'session_id',
+      'token',
+    ]
+    const scrubbed = await scrubForLog(Object.fromEntries(names.map(name => [name, secret])))
+    expect(scrubbed).toEqual(Object.fromEntries(names.map(name => [name, '[REDACTED]'])))
+  })
+
+  it('redacts credentials in URL queries', async () => {
+    const names = [
+      'access_token',
+      'code',
+      'password',
+      'Signature',
+      'sso',
+      'token',
+      'X-Amz-Credential',
+      'X-Amz-Security-Token',
+      'X-Amz-Signature',
+    ]
+    const scrubbed = await Promise.all(names.map(name => scrubForLog(`GET https://h.example.com/a?${name}=${secret}&page=2`)))
+    expect(scrubbed).toEqual(names.map(name => `GET https://h.example.com/a?${name}=[REDACTED]&page=2`))
+  })
+
+  it('redacts credentials in text', async () => {
+    const hrku = ['HRKU', 'AAbbCCddEEffGGhhIIjjKKllMMnnOOppQQrrSS'].join('-')
+    const texts = [
+      `Authorization: Bearer ${secret}`,
+      `token ${hrku} rejected`,
+      `postgres://user:${secret}@db.example.com:5432/d`,
+    ]
+    const scrubbed = await Promise.all(texts.map(text => scrubForLog(text)))
+    for (const [i, text] of scrubbed.entries()) {
+      expect(text, texts[i]).not.toContain(secret)
+      expect(text, texts[i]).not.toContain(hrku)
+    }
+  })
+})
+
 describe('logScrubbed', () => {
   it('does not invoke the logger (or scrub) when the namespace is disabled', async () => {
     const logger = makeLogger(false)
@@ -592,6 +662,15 @@ describe('URLs in a logged string', () => {
     const host = `${'a'.repeat(600)}.example.com`
 
     expect(await scrubForLog(`https://${host}/sessions/abc`, 'origin')).toBe(`https://${host}/[REDACTED]`)
+  })
+
+  it('redacts the whole path of a URL with an apostrophe in it, and keeps a closing quote, for origin logging', async () => {
+    expect(await scrubForLog('GET https://h.example/sessions/ab\'cd-SECRETPATHVALUE/x failed', 'origin'))
+      .toBe('GET https://h.example/[REDACTED] failed')
+    expect(await scrubForLog('{"url":"https://h.example/sessions/ab\'cd-SECRETPATHVALUE/x"}', 'origin'))
+      .toBe('{"url":"https://h.example/[REDACTED]"}')
+    expect(await scrubForLog('GET \'https://h.example/sessions/abc\', then \'https://h2.example/s/t\'', 'origin'))
+      .toBe('GET \'https://h.example/[REDACTED]\', then \'https://h2.example/[REDACTED]\'')
   })
 
   it('keeps file URLs in a stack for origin logging', async () => {
