@@ -10,7 +10,7 @@ import type {AfterResponseHook, BeforeRequestHook} from 'ky'
 import type {ResponseMetadata, TwoFactorOptions} from '../types.js'
 
 import {debugAuth, debugRequest, debugResponse} from '../debug-loggers.js'
-import {type LoggedUrl, logScrubbed, redactUrlForLog} from '../redact.js'
+import {type LoggedUrl, logScrubbedFor} from '../redact.js'
 import {handleErrorResponse} from './http-error-handler.js'
 import {REQUEST_ID_HEADER, type RequestIdStore} from './request-id.js'
 import {handle2FAChallenge, is2FAError} from './two-factor-authentication-handler.js'
@@ -64,8 +64,8 @@ export function createRequestLogHook(loggedUrl: LoggedUrl = 'full'): (state: {re
   return async ({request}) => {
     if (!debugRequest.enabled) return
 
-    debugRequest('%s %s', request.method, redactUrlForLog(request.url, loggedUrl))
-    await logScrubbed(debugRequest, 'Headers: %O', request.headers)
+    await logScrubbedFor(loggedUrl, debugRequest, '%s %s', request.method, request.url)
+    await logScrubbedFor(loggedUrl, debugRequest, 'Headers: %O', request.headers)
   }
 }
 
@@ -217,11 +217,11 @@ export function create2FAAfterHook(twoFactorOptions: TwoFactorOptions | undefine
 export function createErrorAfterHook(loggedUrl: LoggedUrl = 'full'): AfterResponseHook {
   return async ({request, response}) => {
     if (debugResponse.enabled) {
-      debugResponse('%s %s -> %d', request.method, redactUrlForLog(request.url, loggedUrl), response.status)
+      await logScrubbedFor(loggedUrl, debugResponse, '%s %s -> %d', request.method, request.url, response.status)
     }
 
     if (!response.ok) {
-      await handleErrorResponse(response)
+      await handleErrorResponse(response, loggedUrl)
     }
 
     return response

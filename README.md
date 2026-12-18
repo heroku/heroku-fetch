@@ -421,22 +421,21 @@ Heroku support can use it to follow a multi-call operation from start to
 finish.
 
 **Debug logging** uses [`debug`](https://github.com/debug-js/debug). Logged
-values are scrubbed first: headers and fields whose names suggest a credential
-(`Authorization`, `*token*`, `*key*`, `*auth*`, `*session*`, `*signature*`, and
-similar), and credentials in strings such as error messages: Heroku and
-third-party tokens, JWTs, `Authorization`, `Cookie` and `Set-Cookie` header
-values, Bearer or Basic credentials, passwords in URLs, and query parameters
-named like a token, secret, password, API key, signature or credentials (such
-as `?password=`). Other credential-like query names, such as `code`, `key` and
-`sso`, are removed only from the request and response URLs (see below), not
-from other URLs in a message. Scrubbing goes by names and patterns, so a
-secret under an unrecognizable name isn't caught.
+values are scrubbed first with [`@heroku/js-blanket`](https://github.com/heroku/js-blanket):
+headers and fields whose names suggest a credential, matched by word
+(`Authorization`, `api_key`, `X-Access-Key`, `session_id`, `X-Api-Signature`,
+and similar, but not `cache_key`, `author` or `statusCode`), and credentials in
+strings such as error messages: Heroku and third-party tokens, JWTs,
+`Authorization`, `Cookie` and `Set-Cookie` header values, Bearer or Basic
+credentials, and PEM private keys. In any URL in a logged string, userinfo and
+query, fragment or form values named like a credential (`?password=`,
+`&code=`, `?key=`, `&sso=`) are removed. Scrubbing goes by names and patterns,
+so a secret under an unrecognizable name isn't caught.
 
-URLs keep their path, with userinfo and credential-like query values removed.
-A path segment that is itself a secret, such as the token in
-`/teams/invitations/{token}`, is logged as is. A `custom` client logs only the
-URL's origin, because the URLs it calls (such as a log session's) often carry
-a credential in the path.
+URLs keep their path. A path segment that is itself a secret, such as the
+token in `/teams/invitations/{token}`, is logged as is. A `custom` client logs
+only the origin of each URL, because the URLs it calls (such as a log
+session's) often carry a credential in the path.
 
 Review debug output before sharing it.
 
