@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.4](https://github.com/heroku/heroku-fetch/compare/heroku-fetch-v0.5.3...heroku-fetch-v0.5.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* scrub debug logs with js-blanket's error, fetch-object and URL handling, matching names by word ([#133](https://github.com/heroku/heroku-fetch/issues/133)) ([383f6d4](https://github.com/heroku/heroku-fetch/commit/383f6d4db7d73753c4ade28cedd11b7902ce2ca0))
+
 ## [0.5.3](https://github.com/heroku/heroku-fetch/compare/heroku-fetch-v0.5.2...heroku-fetch-v0.5.3) (2026-12-14)
 
 
